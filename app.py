@@ -1,13 +1,4 @@
-import html
-import re
-import unicodedata
-from pathlib import Path
-from time import perf_counter
 
-import pandas as pd
-import streamlit as st
-import plotly.express as px
-import plotly.graph_objects as go
 
 from utils.carga import (
     cargar_antecedentes_persona,
