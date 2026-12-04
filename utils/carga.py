@@ -362,3 +362,10 @@ def cargar_permisos() -> pd.DataFrame:
 def cargar_tahum() -> pd.DataFrame:
     """Carga el padrón pequeño de funcionarios usado para construir maestros."""
     return _cargar_reporte_optimizado("REPORTE_TAHUM", _firma_archivo("REPORTE_TAHUM"))
+
+
+def cargar_homicidios_zapp() -> pd.DataFrame:
+    """Carga CUADRO_HOMICIDIOS_ZAPP con el seguimiento semanal de homicidios por zona."""
+    return _cargar_reporte_optimizado(
+        "CUADRO_HOMICIDIOS_ZAPP", _firma_archivo("CUADRO_HOMICIDIOS_ZAPP")
+    )

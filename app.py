@@ -1,9 +1,22 @@
+# LINEA DE LA 1 HASTA LAS 10
+
+import html
+import re
+import unicodedata
+from pathlib import Path
+from time import perf_counter
+
+import pandas as pd
+import streamlit as st
+import plotly.express as px
+import plotly.graph_objects as go
 
 
 from utils.carga import (
     cargar_antecedentes_persona,
     cargar_antecedentes_funcionario,
     cargar_delitos_operatividad,
+    cargar_homicidios_zapp,
     cargar_permisos,
     cargar_rnmc,
     cargar_tahum,
@@ -30,6 +43,24 @@ DORADO = "#C5A45B"
 VERDE = "#198754"
 ROJO = "#B42332"
 
+ZAPP_CUADRANTES = (
+    "MEBARMNVCCD04E02C02000014",
+    "MEBARMNVCCD03E01C05000014",
+    "MEBARMNVCCD05E01C01000004",
+    "MEBARMNVCCD05E01C01000005",
+    "MEBARMNVCCD05E01C02000007",
+    "MEBARMNVCCD05E01C02000008",
+    "MEBARMNVCCD05E01C02000009",
+    "MEBARMNVCCD06E02000000005",
+    "MEBARMNVCCD06E03C01000004",
+    "MEBARMNVCCD06E03C01000005",
+    "MEBARMNVCCD06E03C01000006",
+    "MEBARMNVCCD06E04C01000004",
+    "MEBARMNVCCD06E04C02000007",
+    "MEBARMNVCCD06E07C02000005",
+    "MEBARMNVCCD06E07C03000007",
+)
+
 # Streamlit expone el modo activo para que los componentes propios de la app
 # sigan el selector claro/oscuro del menú de configuración.
 MODO_OSCURO = getattr(st.context.theme, "type", "light") == "dark"
@@ -41,6 +72,8 @@ if MODO_OSCURO:
     BORDE = "#334155"
     TEXTO_SECUNDARIO = "#CBD5E1"
     FONDO_TABLA_ALTERNO = "#172033"
+    ACENTO = "#7DB4E8"
+    ACENTO_SUAVE = "rgba(125, 180, 232, 0.14)"
 else:
     FONDO = "#FFFFFF"
     TEXTO = "#142B45"
@@ -49,6 +82,8 @@ else:
     BORDE = "#D7E1EC"
     TEXTO_SECUNDARIO = "#34465C"
     FONDO_TABLA_ALTERNO = "#F8FAFC"
+    ACENTO = AZUL
+    ACENTO_SUAVE = "rgba(18, 52, 90, 0.07)"
 
 
 def estilizar_grafico(fig, altura_minima=390):
@@ -780,6 +815,7 @@ def cargar_y_preparar(pantalla):
     pantalla_normalizada = str(pantalla).strip().casefold()
     es_panel_principal = pantalla_normalizada == "panel principal"
     es_seguimiento = pantalla_normalizada.startswith("seguimiento activ")
+    es_zapp = pantalla_normalizada in {"e zapp", "zapp"}
 
     delitos, operatividad = cargar_delitos_operatividad()
     base_tahum = limpiar_dataframe(cargar_tahum())
@@ -808,11 +844,12 @@ def cargar_y_preparar(pantalla):
     # funcionarios sin actividad operativa y ordenar el resultado por carga
     # de servicio. El módulo de seguimiento conserva el mismo dataset.
     turnos = (limpiar_dataframe(cargar_turnos())
-              if es_seguimiento or es_panel_principal else pd.DataFrame())
+              if es_seguimiento or es_panel_principal or es_zapp else pd.DataFrame())
     if not turnos.empty:
         mapa_columnas_turnos = {
             "unidad": "UNIDAD",
             "fechaminuta": "FECHA_TURNO",
+            "turno": "TURNO",
             "identificacionempleado": "IDENTIFICACION_TURNO",
             "gradoempleado": "GRADO_TURNO",
             "nombresempleado": "NOMBRES_TURNO",
@@ -825,7 +862,7 @@ def cargar_y_preparar(pantalla):
             for c in turnos.columns
             if re.sub(r"[\s_]+", "", c).lower() in mapa_columnas_turnos
         })
-        for col in ("UNIDAD", "GRADO_TURNO", "NOMBRES_TURNO", "APELLIDOS_TURNO",
+        for col in ("UNIDAD", "TURNO", "GRADO_TURNO", "NOMBRES_TURNO", "APELLIDOS_TURNO",
                     "CODIGO_CUADRANTE", "CARGO_SIATH"):
             if col not in turnos.columns:
                 turnos[col] = ""
@@ -1094,7 +1131,7 @@ with st.sidebar:
     st.markdown("### NAVEGACIÓN")
     pantalla = st.radio("Selecciona una pantalla",
                         ["Panel principal", "Gestión Operativa", "Registro Delictivo",
-                         "Seguimiento activación al servicio"],
+                         "Seguimiento activación al servicio", "ZAPP"],
                         label_visibility="collapsed")
 
     inicio_carga = perf_counter()
@@ -1390,36 +1427,34 @@ def tarjeta_funcionario(fila, metrica, categoria, posicion):
         detalle = "Casos delictivos asociados"
 
     cantidad = formatear_entero(fila.get(metrica, 0))
-    color_borde = "#9F1239" if categoria in ("delitos", "homicidios") else "#C5A45B"
-    color_icono = "#FCE7EF" if categoria in ("delitos", "homicidios") else "#EAF1F8"
-    color_texto = "#76112F" if categoria in ("delitos", "homicidios") else "#12345A"
-    fondo_metrica = "#FFF1F5" if categoria in ("delitos", "homicidios") else "#F4F7FB"
+    es_alerta = categoria in ("delitos", "homicidios")
+    clase_alerta = " is-alert" if es_alerta else ""
 
     st.markdown(
         f"""
-        <div style="background:#FFFFFF;border:1px solid #E8D4DB;border-radius:15px;padding:17px;min-height:220px;box-shadow:0 4px 14px rgba(18,52,90,0.06);border-top:4px solid {color_borde};">
-            <div style="display:flex;align-items:center;gap:12px;">
-                <div style="min-width:48px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:{color_icono};border-radius:13px;font-size:27px;">👮</div>
+        <div class="funcionario-rank-card{clase_alerta}">
+            <div class="frc-head">
+                <div class="frc-avatar">👮</div>
                 <div style="min-width:0;">
-                    <div style="color:#9A7937;font-size:10px;font-weight:800;letter-spacing:1px;">PUESTO #{posicion}</div>
-                    <div style="color:{color_texto};font-size:15px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;">{html.escape(grado)} {html.escape(nombre)}</div>
+                    <div class="frc-rank">PUESTO #{posicion}</div>
+                    <div class="frc-name">{html.escape(grado)} {html.escape(nombre)}</div>
                 </div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">
-                <div><div style="font-size:10px;color:#64748B;">IDENTIFICACIÓN</div><div style="font-size:12px;color:#233247;font-weight:700;">{html.escape(id_clave)}</div></div>
-                <div><div style="font-size:10px;color:#64748B;">ESTACIÓN</div><div style="font-size:12px;color:#233247;font-weight:700;">{html.escape(estacion)}</div></div>
+            <div class="frc-meta">
+                <div><div class="frc-meta-label">IDENTIFICACIÓN</div><div class="frc-meta-val">{html.escape(id_clave)}</div></div>
+                <div><div class="frc-meta-label">ESTACIÓN</div><div class="frc-meta-val">{html.escape(estacion)}</div></div>
             </div>
-            <div style="background:{fondo_metrica};border-radius:10px;padding:12px;margin-top:13px;">
-                <div style="font-size:11px;color:#64748B;">{html.escape(detalle)}</div>
-                <div style="font-size:27px;font-weight:800;color:{color_texto};margin-top:2px;">{html.escape(cantidad)}</div>
-                <div style="font-size:11px;color:#334155;font-weight:600;margin-top:5px;">{html.escape(etiqueta_fecha)}: {html.escape(fecha_ultimo)}</div>
+            <div class="frc-metric">
+                <div class="frc-metric-label">{html.escape(detalle)}</div>
+                <div class="frc-metric-value">{html.escape(cantidad)}</div>
+                <div class="frc-metric-date">{html.escape(etiqueta_fecha)}: {html.escape(fecha_ultimo)}</div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
     st.markdown(
-        f'<a href="?ficha={id_clave}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;background:#12345A;color:#FFFFFF;font-weight:700;padding:11px 14px;border-radius:9px;margin-top:10px;">Ver ficha completa ↗</a>',
+        f'<a class="frc-link{clase_alerta}" href="?ficha={id_clave}" target="_blank" rel="noopener noreferrer">Ver ficha completa ↗</a>',
         unsafe_allow_html=True)
 
 
@@ -1723,6 +1758,59 @@ def mostrar_perfil(id_clave):
     )
 
 
+def mostrar_informacion_zapp(id_clave):
+    """Muestra antecedentes y RNMC del funcionario elegido en ZAPP."""
+    _asegurar_antecedentes_bajo_demanda(id_clave)
+    _asegurar_rnmc_bajo_demanda()
+
+    antecedentes_persona = tahum[tahum.get("_ID_FUNC", pd.Series(dtype=str)).eq(normalizar_id(str(id_clave)))] \
+        if "_ID_FUNC" in tahum.columns else tahum.iloc[0:0]
+    antecedentes_vehiculo = vehiculos[vehiculos.get("_ID_FUNC", pd.Series(dtype=str)).eq(normalizar_id(str(id_clave)))] \
+        if "_ID_FUNC" in vehiculos.columns else vehiculos.iloc[0:0]
+    comparendos = obtener_rnmc_funcionario(id_clave)
+
+    titulo_seccion("Antecedentes del funcionario")
+    a1, a2, a3 = st.columns(3, gap="medium")
+    with a1:
+        tarjeta("Consultas a personas", formatear_entero(len(antecedentes_persona)))
+    with a2:
+        tarjeta("Consultas a vehículos", formatear_entero(len(antecedentes_vehiculo)))
+    with a3:
+        con_antecedentes = (
+            antecedentes_persona.get("TieneAnt", pd.Series(dtype=str)).astype(str).str.upper().eq("SI").sum()
+            if not antecedentes_persona.empty else 0
+        )
+        tarjeta("Con antecedentes", formatear_entero(con_antecedentes))
+    if not antecedentes_persona.empty:
+        vista_persona = antecedentes_persona.copy()
+        columnas_persona = [c for c in ["MES_CONSULTA", "TieneAnt", "TipoIdentificacion", "NumeroIdentificacion",
+                                        "NombreCompleto"] if c in vista_persona.columns]
+        if columnas_persona:
+            st.dataframe(vista_persona[columnas_persona].astype("object").fillna(""), width="stretch", hide_index=True)
+    if not antecedentes_vehiculo.empty:
+        vista_vehiculo = antecedentes_vehiculo.copy()
+        columnas_vehiculo = [c for c in ["MES_CONSULTA", "Placa", "Clase", "TieneAnt"] if c in vista_vehiculo.columns]
+        if columnas_vehiculo:
+            st.dataframe(vista_vehiculo[columnas_vehiculo].astype("object").fillna(""), width="stretch", hide_index=True)
+
+    titulo_seccion("Comparendos RNMC del funcionario")
+    if comparendos.empty:
+        st.info("El funcionario no tiene comparendos RNMC registrados.")
+    else:
+        r1, r2 = st.columns(2, gap="medium")
+        with r1:
+            tarjeta("Total comparendos RNMC", formatear_entero(len(comparendos)))
+        with r2:
+            tarjeta("Artículos distintos", formatear_entero(comparendos["ARTICULO"].nunique()
+                                                             if "ARTICULO" in comparendos.columns else 0))
+        vista_rnmc = comparendos.copy()
+        vista_rnmc["FECHA"] = vista_rnmc["FECHA_RNMC"].dt.strftime("%d/%m/%Y").fillna("") \
+            if "FECHA_RNMC" in vista_rnmc.columns else ""
+        columnas_rnmc = [c for c in ["FECHA", "ESTACION", "ARTICULO", "COMPORTAMIENTO", "LUGAR"]
+                         if c in vista_rnmc.columns]
+        st.dataframe(vista_rnmc[columnas_rnmc].astype("object").fillna(""), width="stretch", hide_index=True)
+
+
 def selector_funcionario():
     if ranking.empty:
         st.info("No hay funcionarios que coincidan con los filtros.")
@@ -1807,6 +1895,183 @@ def calcular_turnos(inicio_t, fin_t, unidades_sel_t, cargos_sel_t, cedula_busque
     resumen = resumen[columnas].sort_values(
         ["Turnos", "Grado, nombres y apellidos"], ascending=[False, True]).reset_index(drop=True)
     return turnos_f, resumen
+
+
+def construir_resumen_zapp(fecha_inicio, fecha_fin):
+    """Construye el control diario de los 15 cuadrantes E ZAPP.
+
+    Usa la columna TURNO del Excel nuevo. Si una versión anterior del reporte
+    no la trae, conserva un respaldo por bloques de dos registros.
+    """
+    columnas = ["Fecha", "Cuadrante", "Primer turno", "Segundo turno", "Tercer turno",
+                "Turnos activos", "Funcionarios reportados", "Estado"]
+    if turnos.empty or "CODIGO_CUADRANTE" not in turnos.columns:
+        return pd.DataFrame(columns=columnas)
+
+    base = turnos[turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
+    base = base.dropna(subset=["FECHA_DIA"])
+    if fecha_inicio is not None and fecha_fin is not None:
+        base = base[(base["FECHA_DIA"] >= pd.Timestamp(fecha_inicio)) &
+                    (base["FECHA_DIA"] <= pd.Timestamp(fecha_fin))]
+
+    fechas_disponibles = pd.date_range(pd.Timestamp(fecha_inicio), pd.Timestamp(fecha_fin), freq="D") \
+        if fecha_inicio is not None and fecha_fin is not None else pd.DatetimeIndex([])
+    if fechas_disponibles.empty:
+        return pd.DataFrame(columns=columnas)
+
+    filas = []
+    for fecha in fechas_disponibles:
+        for cuadrante in ZAPP_CUADRANTES:
+            registros = base[(base["FECHA_DIA"] == fecha) &
+                             (base["CODIGO_CUADRANTE"] == cuadrante)]
+            funcionarios = registros["_ID_CLAVE"].drop_duplicates().tolist()
+            if "TURNO" in base.columns:
+                turnos_del_dia = registros["TURNO"].astype(str).str.strip().str.casefold()
+                estados = [
+                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("primer", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
+                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("segundo", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
+                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("tercer", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
+                ]
+            else:
+                estados = []
+                for turno in range(3):
+                    bloque = funcionarios[turno * 2:(turno + 1) * 2]
+                    estados.append("ACTIVO" if len(bloque) >= 2 else "DESACTIVADO")
+            activos = sum(estado == "ACTIVO" for estado in estados)
+            filas.append({
+                "Fecha": fecha.strftime("%d/%m/%Y"),
+                "Cuadrante": cuadrante,
+                "Primer turno": estados[0],
+                "Segundo turno": estados[1],
+                "Tercer turno": estados[2],
+                "Turnos activos": activos,
+                "Funcionarios reportados": len(funcionarios),
+                "Estado": "ACTIVO" if activos else "DESACTIVADO",
+            })
+    return pd.DataFrame(filas, columns=columnas)
+
+
+def construir_funcionarios_zapp(fecha_inicio, fecha_fin):
+    """Devuelve el cuadro agrupado por cuadrante y funcionario."""
+    columnas_resumen = ["Código / indicativo", "Funcionario", "Cédula", "Estación",
+                        "Veces laboradas", "Primer turno realizado", "Último turno realizado"]
+    columnas_detalle = ["Fecha", "Funcionario", "Cédula", "Cuadrante", "Estación", "Turno", "Cargo"]
+    if turnos.empty or "CODIGO_CUADRANTE" not in turnos.columns:
+        return pd.DataFrame(columns=columnas_resumen), pd.DataFrame(columns=columnas_detalle)
+
+    base = turnos[turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
+    base = base.dropna(subset=["FECHA_DIA"])
+    if fecha_inicio is not None and fecha_fin is not None:
+        base = base[(base["FECHA_DIA"] >= pd.Timestamp(fecha_inicio)) &
+                    (base["FECHA_DIA"] <= pd.Timestamp(fecha_fin))]
+    if base.empty:
+        return pd.DataFrame(columns=columnas_resumen), pd.DataFrame(columns=columnas_detalle)
+
+    if "TURNO" not in base.columns:
+        base["TURNO"] = ""
+    base = base.drop_duplicates(subset=["FECHA_DIA", "CODIGO_CUADRANTE", "TURNO", "_ID_CLAVE"])
+    base["Funcionario"] = base["NOMBRE_COMPLETO"].replace("", "Sin nombre")
+    base["Cédula"] = base["_ID_CLAVE"].astype(str)
+    base["Turno"] = base["TURNO"].astype(str).str.strip()
+    base["Fecha"] = base["FECHA_DIA"].dt.strftime("%d/%m/%Y")
+    base["Estación"] = base["UNIDAD"].astype(str).str.strip().replace({"": "No especificada"})
+    base["Cargo"] = base["CARGO_SIATH"].astype(str).str.strip()
+
+    detalle = base[["Fecha", "Funcionario", "Cédula", "CODIGO_CUADRANTE", "Estación", "Turno", "Cargo"]].copy()
+    detalle = detalle.rename(columns={"CODIGO_CUADRANTE": "Cuadrante"})
+    detalle = detalle.sort_values(["Funcionario", "Fecha", "Cuadrante", "Turno"])
+
+    orden_turno = {"primer turno": 1, "segundo turno": 2, "tercer turno": 3}
+    base["_ORDEN_TURNO"] = base["Turno"].str.casefold().map(orden_turno).fillna(0)
+    base = base.sort_values(["FECHA_DIA", "_ORDEN_TURNO"], kind="stable")
+    grupos = []
+    for (cuadrante, cedula, funcionario, estacion), grupo in base.groupby(
+        ["CODIGO_CUADRANTE", "_ID_CLAVE", "Funcionario", "Estación"], dropna=False
+    ):
+        primero = grupo.iloc[0]
+        ultimo = grupo.iloc[-1]
+        grupos.append({
+            "Código / indicativo": cuadrante,
+            "Funcionario": funcionario,
+            "Cédula": str(cedula),
+            "Estación": estacion,
+            "Veces laboradas": len(grupo),
+            "Primer turno realizado": f"{primero['Fecha']} · {primero['Turno']}",
+            "Último turno realizado": f"{ultimo['Fecha']} · {ultimo['Turno']}",
+        })
+    resumen = pd.DataFrame(grupos, columns=columnas_resumen)
+    resumen = resumen.sort_values(["Código / indicativo", "Veces laboradas", "Funcionario"],
+                                  ascending=[True, False, True])
+    return resumen.reset_index(drop=True), detalle.reset_index(drop=True)
+
+
+ZONA_A_CUADRANTE_ZAPP = {
+    "3-5-14": "MEBARMNVCCD03E01C05000014",
+    "4-8-14": "MEBARMNVCCD04E02C02000014",
+    "5-9-4": "MEBARMNVCCD05E01C01000004",
+    "5-9-5": "MEBARMNVCCD05E01C01000005",
+    "5-9-7": "MEBARMNVCCD05E01C02000007",
+    "5-9-8": "MEBARMNVCCD05E01C02000008",
+    "5-9-9": "MEBARMNVCCD05E01C02000009",
+    "6-12-5": "MEBARMNVCCD06E02000000005",
+    "6-13-4": "MEBARMNVCCD06E03C01000004",
+    "6-13-5": "MEBARMNVCCD06E03C01000005",
+    "6-13-6": "MEBARMNVCCD06E03C01000006",
+    "6-14-4": "MEBARMNVCCD06E04C01000004",
+    "6-14-7": "MEBARMNVCCD06E04C02000007",
+    "6-17-5": "MEBARMNVCCD06E07C02000005",
+    "6-17-7": "MEBARMNVCCD06E07C03000007",
+}
+
+
+def preparar_homicidios_zapp():
+    """Lee CUADRO_HOMICIDIOS_ZAPP, propaga celdas combinadas y detecta columnas semanales."""
+    raw = limpiar_dataframe(cargar_homicidios_zapp())
+    if raw.empty or len(raw.columns) < 5:
+        return pd.DataFrame(), []
+
+    df = raw.copy()
+    df.columns = [re.sub(r"\s+", " ", str(c)).strip() for c in df.columns]
+    cols_validas = [
+        c for c in df.columns
+        if not (str(c).startswith("Unnamed:") and df[c].isna().all())
+    ]
+    df = df[cols_validas].copy()
+    if len(df.columns) < 5:
+        return pd.DataFrame(), []
+
+    col_distrito, col_estacion, col_cai, col_zona = df.columns[:4]
+    columnas_fechas = list(df.columns[4:])
+
+    # Excluir la fila de totales del Excel (se recalcula dinámicamente al mostrar).
+    mask_total = (
+        df[col_distrito].astype(object).fillna("").astype(str).str.upper().str.contains("TOTAL", na=False)
+        | df[col_zona].isna()
+        | df[col_zona].astype(object).fillna("").astype(str).str.strip().isin({"", "nan", "None"})
+    )
+    df = df[~mask_total].copy()
+    if df.empty:
+        return pd.DataFrame(), columnas_fechas
+
+    # Propagar celdas combinadas de distrito, estación y CAI hacia abajo.
+    for col_txt in (col_distrito, col_estacion, col_cai):
+        serie = df[col_txt].astype(object).map(
+            lambda v: pd.NA if pd.isna(v) or str(v).strip().lower() in {"", "nan", "none"} else str(v).strip()
+        )
+        df[col_txt] = serie.ffill().fillna("No especificado").astype(str)
+
+    df[col_zona] = df[col_zona].astype(str).str.strip()
+    for col_fecha in columnas_fechas:
+        df[col_fecha] = pd.to_numeric(df[col_fecha], errors="coerce").fillna(0).round().astype(int)
+
+    df = df.rename(columns={
+        col_distrito: "DISTRITO DE POLICÍA",
+        col_estacion: "ESTACIÓN DE POLICÍA",
+        col_cai: "CAI",
+        col_zona: "ZONA DE ATENCIÓN",
+    })
+    df["_CUADRANTE_ZAPP"] = df["ZONA DE ATENCIÓN"].map(ZONA_A_CUADRANTE_ZAPP).fillna("")
+    return df.reset_index(drop=True), columnas_fechas
 
 
 def construir_resumen_sin_actividad(inicio_t, fin_t, estaciones_sel_t, grados_sel_t,
@@ -1908,16 +2173,6 @@ if id_ficha_url:
 if pantalla == "Panel principal":
     header_principal_con_reloj()
 
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        tarjeta("Casos delictivos", formatear_entero(suma_columna(delitos_f, "CANTIDAD CASOS")),
-                "Total del periodo filtrado")
-    with c2:
-        tarjeta("Víctimas registradas", formatear_entero(suma_columna(delitos_f, "CANTIDAD VICTIMA")),
-                "Según el reporte delictivo")
-    with c3:
-        tarjeta("Total tipo de captura", formatear_entero(suma_columna(operatividad_f, "TOTAL TIPO DE CAPTURA")),
-                "Suma de la columna TOTAL TIPO DE CAPTURA")
     st.markdown("""
     <style>
     .ranking-intro { margin: 8px 0 12px; color:#526174; font-size:14px; }
@@ -2917,12 +3172,29 @@ st.markdown(
         --app-muted: {TEXTO_SECUNDARIO};
         --app-border: {BORDE};
         --app-table-alt: {FONDO_TABLA_ALTERNO};
+        --app-accent: {ACENTO};
+        --app-accent-soft: {ACENTO_SUAVE};
     }}
 
-    [data-testid="stAppViewContainer"],
+    @keyframes mebarFadeUp {{
+        from {{ opacity: 0; transform: translateY(10px); }}
+        to {{ opacity: 1; transform: translateY(0); }}
+    }}
+    @keyframes mebarShimmer {{
+        0% {{ background-position: 0% 50%; }}
+        100% {{ background-position: 200% 50%; }}
+    }}
+
+    [data-testid="stAppViewContainer"] {{
+        background:
+            radial-gradient(circle at 92% 4%, rgba(197, 164, 91, 0.11), transparent 36%),
+            radial-gradient(circle at 8% 12%, rgba(29, 76, 120, 0.08), transparent 38%),
+            var(--app-bg) !important;
+        color: var(--app-text) !important;
+    }}
     [data-testid="stAppViewContainer"] .main,
     [data-testid="stAppViewContainer"] .block-container {{
-        background: var(--app-bg) !important;
+        background: transparent !important;
         color: var(--app-text) !important;
     }}
 
@@ -2992,13 +3264,401 @@ st.markdown(
         border-color: var(--app-border) !important;
     }}
 
+    .encabezado {{
+        background: linear-gradient(125deg, #0D233E 0%, {AZUL} 55%, #1F4E7C 100%) !important;
+        border: 1px solid rgba(197, 164, 91, 0.35) !important;
+        border-bottom: 4px solid {DORADO} !important;
+        border-radius: 18px !important;
+        box-shadow: 0 12px 30px rgba(10, 22, 40, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+        position: relative;
+        overflow: hidden;
+        animation: mebarFadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }}
+    .encabezado::after {{
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.06) 50%, transparent 65%);
+        pointer-events: none;
+    }}
+
+    .tarjeta {{
+        position: relative;
+        overflow: hidden;
+        border-radius: 16px !important;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease !important;
+        animation: mebarFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }}
+    .tarjeta::before {{
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, {AZUL}, {DORADO}, #3D79A8, {DORADO}, {AZUL});
+        background-size: 200% 100%;
+        opacity: 0.85;
+        transition: opacity 0.25s ease;
+    }}
+    .tarjeta:hover {{
+        transform: translateY(-4px);
+        border-color: rgba(197, 164, 91, 0.7) !important;
+        box-shadow: 0 14px 30px rgba(18, 52, 90, 0.14) !important;
+    }}
+    .tarjeta:hover::before {{
+        opacity: 1;
+        animation: mebarShimmer 2.8s linear infinite;
+    }}
+
+    div[data-testid="stMetric"] {{
+        border-radius: 15px !important;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
+        transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease !important;
+        animation: mebarFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }}
+    div[data-testid="stMetric"]:hover {{
+        transform: translateY(-3px);
+        border-color: rgba(197, 164, 91, 0.65) !important;
+        box-shadow: 0 10px 24px rgba(18, 52, 90, 0.12) !important;
+    }}
+
+    .seccion {{
+        background: linear-gradient(90deg, var(--app-surface-2) 0%, var(--app-surface) 75%) !important;
+        border-left: 4px solid {DORADO} !important;
+        border-radius: 12px !important;
+        box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04) !important;
+        letter-spacing: -0.2px;
+    }}
+
+    .perfil {{
+        border-top: 3px solid {DORADO} !important;
+        border-radius: 16px !important;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+        transition: transform 0.25s ease, box-shadow 0.25s ease !important;
+    }}
+    .perfil:hover {{
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(18, 52, 90, 0.12) !important;
+    }}
+
+    [data-testid="stSidebar"] [data-testid="stRadio"] label {{
+        transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }}
+    [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {{
+        transform: translateX(3px);
+        background: rgba(255, 255, 255, 0.12) !important;
+        border-color: rgba(197, 164, 91, 0.55) !important;
+    }}
+
+    [data-testid="stAppViewContainer"] .main [data-baseweb="select"] > div,
+    [data-testid="stAppViewContainer"] .main [data-baseweb="input"] {{
+        border-radius: 10px !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+    }}
+    [data-testid="stAppViewContainer"] .main [data-baseweb="select"] > div:hover,
+    [data-testid="stAppViewContainer"] .main [data-baseweb="input"]:hover {{
+        border-color: rgba(197, 164, 91, 0.7) !important;
+    }}
+
+    /* Tarjetas Top 10 de funcionarios (Panel principal). */
+    .funcionario-rank-card {{
+        position: relative;
+        overflow: hidden;
+        background: var(--app-surface);
+        border: 1px solid var(--app-border);
+        border-top: 4px solid {DORADO};
+        border-radius: 16px;
+        padding: 18px;
+        min-height: 224px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.26s ease;
+        animation: mebarFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }}
+    .funcionario-rank-card:hover {{
+        transform: translateY(-5px);
+        border-color: rgba(197, 164, 91, 0.75);
+        box-shadow: 0 16px 32px rgba(18, 52, 90, 0.15);
+    }}
+    .funcionario-rank-card.is-alert {{
+        border-top-color: #B42332;
+    }}
+    .funcionario-rank-card.is-alert:hover {{
+        border-color: rgba(180, 35, 50, 0.7);
+        box-shadow: 0 16px 32px rgba(159, 18, 57, 0.18);
+    }}
+    .frc-head {{
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }}
+    .frc-avatar {{
+        min-width: 48px;
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--app-accent-soft);
+        border: 1px solid var(--app-border);
+        border-radius: 13px;
+        font-size: 25px;
+    }}
+    .funcionario-rank-card.is-alert .frc-avatar {{
+        background: rgba(180, 35, 50, 0.12);
+    }}
+    .frc-rank {{
+        color: {DORADO};
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1px;
+    }}
+    .frc-name {{
+        color: var(--app-accent);
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }}
+    .funcionario-rank-card.is-alert .frc-name {{
+        color: #E11D48;
+    }}
+    .frc-meta {{
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 16px;
+    }}
+    .frc-meta-label {{
+        font-size: 10px;
+        color: var(--app-muted);
+        font-weight: 700;
+        letter-spacing: 0.4px;
+    }}
+    .frc-meta-val {{
+        font-size: 12px;
+        color: var(--app-text);
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }}
+    .frc-metric {{
+        background: var(--app-surface-2);
+        border: 1px solid var(--app-border);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-top: 13px;
+    }}
+    .frc-metric-label {{
+        font-size: 11px;
+        color: var(--app-muted);
+    }}
+    .frc-metric-value {{
+        font-size: 28px;
+        font-weight: 800;
+        color: var(--app-accent);
+        margin-top: 2px;
+    }}
+    .funcionario-rank-card.is-alert .frc-metric-value {{
+        color: #E11D48;
+    }}
+    .frc-metric-date {{
+        font-size: 11px;
+        color: var(--app-muted);
+        font-weight: 600;
+        margin-top: 5px;
+    }}
+    .frc-link {{
+        display: block;
+        text-align: center;
+        text-decoration: none;
+        background: linear-gradient(135deg, {AZUL} 0%, #1D4C78 100%);
+        color: #FFFFFF !important;
+        font-weight: 700;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(197, 164, 91, 0.45);
+        margin-top: 10px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }}
+    .frc-link:hover {{
+        transform: translateY(-2px);
+        border-color: {DORADO};
+        box-shadow: 0 8px 18px rgba(18, 52, 90, 0.24);
+    }}
+    .frc-link.is-alert {{
+        background: linear-gradient(135deg, #651525 0%, #9F1239 100%);
+    }}
+
     .tarjeta .etiqueta, .tarjeta .nota, .perfil-sub,
     .ranking-intro, .ranking-card-description,
     .ranking-panel-sub {{ color: var(--app-muted) !important; }}
+    .tarjeta .valor {{ color: var(--app-accent) !important; }}
+
+    .zapp-card {{
+        position: relative;
+        overflow: hidden;
+        background: var(--app-surface);
+        border: 1px solid var(--app-border);
+        border-top: 3px solid {DORADO};
+        border-radius: 16px;
+        padding: 18px 20px;
+        min-height: 214px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+        margin-bottom: 12px;
+        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.26s ease;
+        animation: mebarFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }}
+    .zapp-card::after {{
+        content: "";
+        position: absolute;
+        top: -40px;
+        right: -40px;
+        width: 130px;
+        height: 130px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(197, 164, 91, 0.14) 0%, transparent 70%);
+        pointer-events: none;
+        transition: transform 0.3s ease, opacity 0.3s ease;
+    }}
+    .zapp-card:hover {{
+        transform: translateY(-4px);
+        border-color: rgba(197, 164, 91, 0.72);
+        box-shadow: 0 16px 32px rgba(18, 52, 90, 0.14);
+    }}
+    .zapp-card:hover::after {{
+        transform: scale(1.2);
+    }}
+    .zapp-card-head {{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+    }}
+    .zapp-card-label {{
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: var(--app-muted);
+    }}
+    .zapp-pill {{
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--app-surface-2);
+        color: var(--app-text);
+        border: 1px solid var(--app-border);
+        white-space: nowrap;
+    }}
+    .zapp-pill-accent {{
+        background: var(--app-accent-soft);
+        color: var(--app-accent);
+        border-color: rgba(197, 164, 91, 0.45);
+    }}
+    .zapp-kpi-value {{
+        font-size: 30px;
+        font-weight: 800;
+        line-height: 1.15;
+        color: var(--app-accent);
+        letter-spacing: -0.4px;
+        overflow-wrap: anywhere;
+    }}
+    .zapp-card-foot {{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        color: var(--app-muted);
+    }}
+    .zapp-station-empty {{
+        background: var(--app-surface-2);
+        border: 1px dashed var(--app-border);
+        border-radius: 11px;
+        padding: 13px 15px;
+    }}
+    .zapp-station-empty-title {{
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--app-text);
+        margin-bottom: 3px;
+    }}
+    .zapp-station-empty-sub {{
+        font-size: 13px;
+        color: var(--app-muted);
+        line-height: 1.4;
+    }}
+    .zapp-func-row {{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }}
+    .zapp-func-name {{
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--app-text);
+        overflow-wrap: anywhere;
+    }}
+    .zapp-station-box {{
+        background: var(--app-surface-2);
+        border: 1px solid var(--app-border);
+        border-left: 4px solid {DORADO};
+        border-radius: 11px;
+        padding: 11px 14px;
+    }}
+    .zapp-station-caption {{
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.65px;
+        color: var(--app-muted);
+        margin-bottom: 5px;
+    }}
+    .zapp-station-list {{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }}
+    .zapp-station-item {{
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--app-accent);
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }}
+    @media (max-width: 768px) {{
+        .zapp-card {{
+            min-height: auto;
+            padding: 14px 15px;
+        }}
+        .zapp-kpi-value {{
+            font-size: clamp(1.6rem, 8vw, 2.1rem);
+        }}
+        .zapp-station-item {{
+            font-size: 15px;
+        }}
+    }}
 
     [data-testid="stDataFrame"] {{
         background: var(--app-surface) !important;
         border-color: var(--app-border) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
+        overflow: hidden !important;
     }}
     [data-testid="stDataFrame"] [role="gridcell"] {{
         background: var(--app-surface) !important;
@@ -3016,12 +3676,635 @@ st.markdown(
     div[data-testid="stMetricValue"] {{ color: var(--app-text) !important; }}
     .encabezado h1, .header-mebar-title {{ color: #FFFFFF !important; }}
     hr {{ border-color: var(--app-border) !important; }}
+
+    @media (prefers-reduced-motion: reduce) {{
+        .encabezado, .tarjeta, .zapp-card, .funcionario-rank-card, div[data-testid="stMetric"] {{
+            animation: none !important;
+            transition: none !important;
+        }}
+        .tarjeta:hover, .zapp-card:hover, .funcionario-rank-card:hover, div[data-testid="stMetric"]:hover, .perfil:hover {{
+            transform: none !important;
+        }}
+        .tarjeta:hover::before {{
+            animation: none !important;
+        }}
+    }}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # ============================================================
+# ============================================================
+# PANTALLA 5: ZAPP
+# ============================================================
+
+if pantalla == "ZAPP":
+    encabezado("ZAPP", "Seguimiento de activación de cuadrantes por fecha y turno")
+    st.info(
+        "Un turno se considera ACTIVO cuando REPORTE_TURNOS contiene dos funcionarios para el cuadrante, la fecha y el turno. "
+        "El Excel nuevo incluye la columna TURNO; si se carga una versión antigua, se usa el orden de bloques como respaldo."
+    )
+
+    if turnos.empty or "CODIGO_CUADRANTE" not in turnos.columns:
+        st.warning("No se encontró información utilizable en REPORTE_TURNOS.xlsx.")
+    else:
+        fechas_z = turnos["FECHA_DIA"].dropna()
+        if fechas_z.empty:
+            st.warning("REPORTE_TURNOS no contiene fechas válidas.")
+        else:
+            fz_periodo, fz_cuad, fz_est = st.columns([1.2, 1.4, 1.4], gap="medium", vertical_alignment="bottom")
+            with fz_periodo:
+                periodo_z = st.date_input(
+                    "Periodo ZAPP",
+                    value=(fechas_z.min().date(), fechas_z.max().date()),
+                    min_value=fechas_z.min().date(),
+                    max_value=fechas_z.max().date(),
+                    format="DD/MM/YYYY",
+                    key="zapp_periodo",
+                )
+            if isinstance(periodo_z, (tuple, list)) and len(periodo_z) == 2:
+                inicio_z, fin_z = periodo_z
+            elif isinstance(periodo_z, (tuple, list)) and periodo_z:
+                inicio_z = fin_z = periodo_z[0]
+            else:
+                inicio_z = fin_z = periodo_z
+
+            resumen_z = construir_resumen_zapp(inicio_z, fin_z)
+            resumen_func_z, detalle_func_z = construir_funcionarios_zapp(inicio_z, fin_z)
+
+            cuadrantes_z = ["Todos los cuadrantes", *ZAPP_CUADRANTES]
+            with fz_cuad:
+                cuadrante_seleccionado_z = st.selectbox(
+                    "Cuadrante",
+                    options=cuadrantes_z,
+                    key="zapp_cuadrante_seleccionado",
+                )
+            if cuadrante_seleccionado_z == "Todos los cuadrantes":
+                resumen_z_panel = resumen_z
+                resumen_cuadrante_z = resumen_func_z
+                detalle_cuadrante_z = detalle_func_z
+            else:
+                resumen_z_panel = resumen_z[resumen_z["Cuadrante"] == cuadrante_seleccionado_z]
+                resumen_cuadrante_z = resumen_func_z[
+                    resumen_func_z["Código / indicativo"] == cuadrante_seleccionado_z
+                ]
+                detalle_cuadrante_z = detalle_func_z[
+                    detalle_func_z["Cuadrante"] == cuadrante_seleccionado_z
+                ]
+
+            estaciones_cuadrante_z = sorted(
+                x for x in detalle_cuadrante_z.get("Estación", pd.Series(dtype=str)).dropna().astype(str).str.strip().unique()
+                if x and x.casefold() != "nan"
+            )
+            with fz_est:
+                estacion_seleccionada_z = st.selectbox(
+                    "Estación de policía",
+                    options=["Todas las estaciones", *estaciones_cuadrante_z],
+                    key=f"zapp_estacion_{cuadrante_seleccionado_z}",
+                )
+            if estacion_seleccionada_z != "Todas las estaciones":
+                detalle_cuadrante_z = detalle_cuadrante_z[
+                    detalle_cuadrante_z["Estación"] == estacion_seleccionada_z
+                ]
+                resumen_cuadrante_z = resumen_cuadrante_z[
+                    resumen_cuadrante_z["Estación"] == estacion_seleccionada_z
+                ]
+
+            resumen_cuadrante_z = resumen_cuadrante_z.copy()
+            if not operatividad.empty and "_ID_CLAVE" in operatividad.columns:
+                capturas_por_funcionario_z = operatividad.copy()
+                if "FECHA_HECHO" in capturas_por_funcionario_z.columns and inicio_z is not None and fin_z is not None:
+                    capturas_por_funcionario_z = capturas_por_funcionario_z[
+                        (capturas_por_funcionario_z["FECHA_HECHO"] >= pd.Timestamp(inicio_z)) &
+                        (capturas_por_funcionario_z["FECHA_HECHO"] < pd.Timestamp(fin_z) + pd.Timedelta(days=1))
+                    ]
+                serie_capturas_z = capturas_por_funcionario_z["TOTAL TIPO DE CAPTURA"] \
+                    if "TOTAL TIPO DE CAPTURA" in capturas_por_funcionario_z.columns \
+                    else pd.Series(0, index=capturas_por_funcionario_z.index)
+                capturas_por_funcionario_z["TOTAL TIPO DE CAPTURA"] = pd.to_numeric(
+                    serie_capturas_z, errors="coerce"
+                ).fillna(0)
+                capturas_por_funcionario_z = capturas_por_funcionario_z.groupby("_ID_CLAVE")[
+                    "TOTAL TIPO DE CAPTURA"].sum()
+                resumen_cuadrante_z["Capturas"] = pd.to_numeric(
+                    resumen_cuadrante_z["Cédula"].map(capturas_por_funcionario_z), errors="coerce"
+                ).fillna(0).round().astype(int)
+            else:
+                resumen_cuadrante_z["Capturas"] = 0
+
+            fz_seg, fz_func = st.columns([1.35, 2.65], gap="medium", vertical_alignment="bottom")
+            opciones_segmentacion_z = ["Todas", *[str(i) for i in range(10)], "10 o más"]
+            with fz_seg:
+                segmento_capturas_z = st.selectbox(
+                    "Segmentar por capturas",
+                    options=opciones_segmentacion_z,
+                    format_func=lambda valor: (
+                        "Todas las cantidades" if valor == "Todas" else
+                        "10 o más capturas" if valor == "10 o más" else
+                        f"{valor} captura" if valor == "1" else f"{valor} capturas"
+                    ),
+                    key="zapp_segmento_capturas",
+                )
+            if segmento_capturas_z != "Todas":
+                if segmento_capturas_z == "10 o más":
+                    resumen_cuadrante_z = resumen_cuadrante_z[resumen_cuadrante_z["Capturas"] >= 10]
+                else:
+                    resumen_cuadrante_z = resumen_cuadrante_z[
+                        resumen_cuadrante_z["Capturas"] == int(segmento_capturas_z)
+                    ]
+                ids_segmento_z = set(resumen_cuadrante_z["Cédula"])
+                detalle_cuadrante_z = detalle_cuadrante_z[
+                    detalle_cuadrante_z["Cédula"].isin(ids_segmento_z)
+                ]
+
+            if cedula_busqueda:
+                patron_ced_z = re.escape(normalizar_id(cedula_busqueda))
+                if patron_ced_z:
+                    resumen_cuadrante_z = resumen_cuadrante_z[
+                        resumen_cuadrante_z["Cédula"].astype(str).str.contains(patron_ced_z, na=False)
+                    ]
+                    detalle_cuadrante_z = detalle_cuadrante_z[
+                        detalle_cuadrante_z["Cédula"].astype(str).str.contains(patron_ced_z, na=False)
+                    ]
+            if nombre_busqueda:
+                patron_nom_z = re.escape(nombre_busqueda)
+                resumen_cuadrante_z = resumen_cuadrante_z[
+                    resumen_cuadrante_z["Funcionario"].astype(str).str.casefold().str.contains(patron_nom_z, na=False)
+                ]
+                detalle_cuadrante_z = detalle_cuadrante_z[
+                    detalle_cuadrante_z["Funcionario"].astype(str).str.casefold().str.contains(patron_nom_z, na=False)
+                ]
+
+            estaciones_por_cedula_z = {}
+            if not detalle_cuadrante_z.empty and "Cédula" in detalle_cuadrante_z.columns:
+                for cedula_item, serie_est in detalle_cuadrante_z.groupby("Cédula")["Estación"]:
+                    estaciones_limpias = sorted(
+                        x for x in serie_est.dropna().astype(str).str.strip().unique()
+                        if x and x.casefold() != "nan"
+                    )
+                    estaciones_por_cedula_z[str(cedula_item)] = estaciones_limpias
+
+            funcionarios_z = detalle_cuadrante_z[["Cédula", "Funcionario"]].drop_duplicates().sort_values("Funcionario")
+            opciones_funcionarios_z = {}
+            for _, fila in funcionarios_z.iterrows():
+                cedula_f = str(fila["Cédula"])
+                est_f = estaciones_por_cedula_z.get(cedula_f, [])
+                etiqueta_est = est_f[0] if est_f else "No especificada"
+                opciones_funcionarios_z[f"{fila['Funcionario']} · C.C. {cedula_f} · {etiqueta_est}"] = cedula_f
+
+            key_func_z = f"zapp_funcionario_{cuadrante_seleccionado_z}"
+            if key_func_z in st.session_state and st.session_state[key_func_z] not in opciones_funcionarios_z:
+                st.session_state[key_func_z] = None
+
+            with fz_func:
+                funcionario_seleccionado_z = st.selectbox(
+                    "Buscar y seleccionar funcionario",
+                    options=list(opciones_funcionarios_z),
+                    index=None,
+                    placeholder=(
+                        "Escribe nombre, cédula o estación para buscar..."
+                        if opciones_funcionarios_z else "No hay funcionarios en los filtros actuales"
+                    ),
+                    key=key_func_z,
+                )
+
+            funcionarios_tarjeta_z = detalle_cuadrante_z.get(
+                "Cédula", pd.Series(dtype=str)
+            ).astype(str).replace("", pd.NA).dropna().nunique()
+
+            if funcionario_seleccionado_z:
+                id_funcionario_z = opciones_funcionarios_z[funcionario_seleccionado_z]
+                estaciones_funcionario_z = estaciones_por_cedula_z.get(id_funcionario_z, [])
+                st.session_state["zapp_funcionario_activo"] = id_funcionario_z
+
+                resumen_cuadrante_z = resumen_cuadrante_z[
+                    resumen_cuadrante_z["Cédula"].astype(str) == str(id_funcionario_z)
+                ]
+                detalle_cuadrante_z = detalle_cuadrante_z[
+                    detalle_cuadrante_z["Cédula"].astype(str) == str(id_funcionario_z)
+                ]
+                fechas_cuadrantes_func = detalle_cuadrante_z[["Fecha", "Cuadrante"]].drop_duplicates()
+                if not fechas_cuadrantes_func.empty:
+                    resumen_z_panel = resumen_z_panel.merge(
+                        fechas_cuadrantes_func, on=["Fecha", "Cuadrante"], how="inner"
+                    )
+                else:
+                    resumen_z_panel = resumen_z_panel.iloc[0:0]
+
+                if not resumen_cuadrante_z.empty:
+                    nombre_func_sel = str(resumen_cuadrante_z.iloc[0]["Funcionario"])
+                    turnos_func_sel = int(resumen_cuadrante_z["Veces laboradas"].sum())
+                    capturas_func_sel = int(resumen_cuadrante_z["Capturas"].iloc[0])
+                else:
+                    fila_func_sel = funcionarios_z[funcionarios_z["Cédula"].astype(str) == str(id_funcionario_z)]
+                    nombre_func_sel = str(fila_func_sel.iloc[0]["Funcionario"]) if not fila_func_sel.empty else ""
+                    turnos_func_sel = 0
+                    capturas_func_sel = 0
+
+                cuadrantes_func_sel = sorted(
+                    detalle_cuadrante_z["Cuadrante"].dropna().astype(str).unique()
+                ) if not detalle_cuadrante_z.empty else []
+                etiqueta_cuadrante_kpi = (
+                    cuadrantes_func_sel[0] if len(cuadrantes_func_sel) == 1
+                    else f"{len(cuadrantes_func_sel)} cuadrantes del funcionario" if cuadrantes_func_sel
+                    else cuadrante_seleccionado_z
+                )
+            else:
+                id_funcionario_z = None
+                estaciones_funcionario_z = []
+                st.session_state.pop("zapp_funcionario_activo", None)
+                etiqueta_cuadrante_kpi = cuadrante_seleccionado_z
+
+            activaciones_z = int(resumen_z_panel["Turnos activos"].sum())
+            desactivaciones_z = int(len(resumen_z_panel) * 3 - activaciones_z)
+            total_turnos_z = activaciones_z + desactivaciones_z
+            pct_activos_z = (activaciones_z / total_turnos_z * 100) if total_turnos_z > 0 else 0.0
+
+            k_act_z, k_est_z = st.columns([1.15, 1.85], gap="medium")
+            with k_act_z:
+                valor_act_z = f"{activaciones_z:,} / {desactivaciones_z:,}".replace(",", ".")
+                st.markdown(
+                    f"""
+                    <div class="zapp-card">
+                        <div class="zapp-card-head">
+                            <span class="zapp-card-label">Activaciones / desactivaciones</span>
+                            <span class="zapp-pill zapp-pill-accent">{pct_activos_z:.1f}% activos</span>
+                        </div>
+                        <div class="zapp-kpi-value">{html.escape(valor_act_z)}</div>
+                        <div class="zapp-card-foot">
+                            <span>Turnos activados / turnos desactivados</span>
+                            <span class="zapp-pill">{html.escape(etiqueta_cuadrante_kpi)}</span>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+            with k_est_z:
+                if id_funcionario_z:
+                    estaciones_html_z = "".join(
+                        f'<span class="zapp-station-item">{html.escape(est)}</span>'
+                        for est in (estaciones_funcionario_z or ["No especificada"])
+                    )
+                    st.markdown(
+                        f"""
+                        <div class="zapp-card">
+                            <div class="zapp-card-head">
+                                <span class="zapp-card-label">Estación del funcionario seleccionado</span>
+                                <span class="zapp-pill">Funcionarios reportados: {funcionarios_tarjeta_z}</span>
+                            </div>
+                            <div class="zapp-func-row">
+                                <span class="zapp-func-name">👮 {html.escape(nombre_func_sel)}</span>
+                                <span class="zapp-pill zapp-pill-accent">C.C. {html.escape(str(id_funcionario_z))}</span>
+                            </div>
+                            <div class="zapp-station-box">
+                                <div class="zapp-station-caption">Estación de policía</div>
+                                <div class="zapp-station-list">{estaciones_html_z}</div>
+                            </div>
+                            <div class="zapp-card-foot">
+                                <span>Turnos en ZAPP: <strong>{turnos_func_sel}</strong> · Capturas: <strong>{capturas_func_sel}</strong></span>
+                                <span class="zapp-pill">Funcionario seleccionado</span>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"""
+                        <div class="zapp-card">
+                            <div class="zapp-card-head">
+                                <span class="zapp-card-label">Estación del funcionario seleccionado</span>
+                                <span class="zapp-pill">Funcionarios reportados: {funcionarios_tarjeta_z}</span>
+                            </div>
+                            <div class="zapp-station-empty">
+                                <div class="zapp-station-empty-title">Ningún funcionario seleccionado</div>
+                                <div class="zapp-station-empty-sub">
+                                    Selecciona un funcionario en el filtro superior para mostrar únicamente su estación de policía.
+                                </div>
+                            </div>
+                            <div class="zapp-card-foot">
+                                <span>Personal disponible en el filtro actual: <strong>{funcionarios_tarjeta_z}</strong></span>
+                                <span class="zapp-pill">{html.escape(estacion_seleccionada_z)}</span>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+            titulo_seccion("Homicidios en zonas de atención ZAPP")
+            df_hom_zapp, cols_fechas_hom = preparar_homicidios_zapp()
+            if df_hom_zapp.empty or not cols_fechas_hom:
+                st.info("No se encontró información utilizable en CUADRO_HOMICIDIOS_ZAPP.xlsx.")
+            else:
+                st.caption(
+                    "Seguimiento acumulado por zona de atención (CUADRO_HOMICIDIOS_ZAPP.xlsx). "
+                    "Al agregar nuevas columnas semanales al Excel, cada corte se compara automáticamente con el anterior."
+                )
+                df_hom_vista = df_hom_zapp.copy()
+                hay_filtro_z_activo = (
+                    cuadrante_seleccionado_z != "Todos los cuadrantes"
+                    or estacion_seleccionada_z != "Todas las estaciones"
+                    or bool(id_funcionario_z)
+                )
+                if hay_filtro_z_activo:
+                    alcance_hom = st.segmented_control(
+                        "Alcance de zonas de atención",
+                        options=["Todas las zonas", "Según filtro ZAPP activo"],
+                        default="Todas las zonas",
+                        key="zapp_alcance_homicidios",
+                    )
+                    if alcance_hom == "Según filtro ZAPP activo":
+                        mask_hom = pd.Series(True, index=df_hom_vista.index)
+                        if id_funcionario_z:
+                            cuad_func_set = set(
+                                detalle_cuadrante_z["Cuadrante"].dropna().astype(str).unique()
+                            ) if not detalle_cuadrante_z.empty else set()
+                            mask_hom &= df_hom_vista["_CUADRANTE_ZAPP"].isin(cuad_func_set)
+                        elif cuadrante_seleccionado_z != "Todos los cuadrantes":
+                            mask_hom &= df_hom_vista["_CUADRANTE_ZAPP"] == cuadrante_seleccionado_z
+                        if estacion_seleccionada_z != "Todas las estaciones":
+                            est_norm = estacion_seleccionada_z.upper().replace("ESTACION DE POLICIA ", "").strip()
+                            mask_hom &= df_hom_vista["ESTACIÓN DE POLICÍA"].astype(str).str.upper().apply(
+                                lambda e: est_norm in e or e in estacion_seleccionada_z.upper()
+                            )
+                        df_hom_vista = df_hom_vista[mask_hom].copy()
+
+                if df_hom_vista.empty:
+                    st.info("No hay zonas de atención en CUADRO_HOMICIDIOS_ZAPP para el filtro seleccionado.")
+                else:
+                    if len(cols_fechas_hom) >= 2:
+                        col_prev_hom = cols_fechas_hom[-2]
+                        col_curr_hom = cols_fechas_hom[-1]
+                        tot_prev_hom = int(df_hom_vista[col_prev_hom].sum())
+                        tot_curr_hom = int(df_hom_vista[col_curr_hom].sum())
+                        delta_tot_hom = tot_curr_hom - tot_prev_hom
+                        zonas_subieron = int((df_hom_vista[col_curr_hom] > df_hom_vista[col_prev_hom]).sum())
+                        hk1, hk2, hk3 = st.columns(3, gap="medium")
+                        with hk1:
+                            tarjeta(col_prev_hom, formatear_entero(tot_prev_hom), "Total en corte anterior")
+                        with hk2:
+                            tarjeta(col_curr_hom, formatear_entero(tot_curr_hom), "Total en último corte")
+                        with hk3:
+                            val_var_hom = (
+                                f"🚨 +{delta_tot_hom}" if delta_tot_hom > 0
+                                else f"🔽 {delta_tot_hom}" if delta_tot_hom < 0
+                                else "✅ 0"
+                            )
+                            nota_var_hom = (
+                                f"{zonas_subieron} de {len(df_hom_vista)} zonas registraron aumento"
+                                if zonas_subieron > 0 else "Sin incremento en las zonas mostradas"
+                            )
+                            tarjeta("Variación último corte", val_var_hom, nota_var_hom)
+                    else:
+                        col_unica_hom = cols_fechas_hom[0]
+                        tarjeta(col_unica_hom, formatear_entero(int(df_hom_vista[col_unica_hom].sum())),
+                                f"Total en {len(df_hom_vista)} zonas de atención")
+
+                    cols_base_hom = ["DISTRITO DE POLICÍA", "ESTACIÓN DE POLICÍA", "CAI", "ZONA DE ATENCIÓN"]
+                    tabla_num_hom = df_hom_vista[cols_base_hom + cols_fechas_hom].copy()
+                    fila_total_hom = {
+                        "DISTRITO DE POLICÍA": "TOTAL DE HOMICIDIOS",
+                        "ESTACIÓN DE POLICÍA": "",
+                        "CAI": "",
+                        "ZONA DE ATENCIÓN": f"{len(tabla_num_hom)} zonas",
+                    }
+                    for col_f in cols_fechas_hom:
+                        fila_total_hom[col_f] = int(tabla_num_hom[col_f].sum())
+                    tabla_num_hom = pd.concat(
+                        [tabla_num_hom, pd.DataFrame([fila_total_hom])],
+                        ignore_index=True,
+                    )
+
+                    deltas_hom = pd.DataFrame(0, index=tabla_num_hom.index, columns=cols_fechas_hom)
+                    tabla_disp_hom = tabla_num_hom.copy()
+                    for col_f in cols_fechas_hom:
+                        tabla_disp_hom[col_f] = tabla_num_hom[col_f].astype(str)
+
+                    for idx_col in range(1, len(cols_fechas_hom)):
+                        col_ant = cols_fechas_hom[idx_col - 1]
+                        col_act = cols_fechas_hom[idx_col]
+                        serie_delta = tabla_num_hom[col_act] - tabla_num_hom[col_ant]
+                        deltas_hom[col_act] = serie_delta
+                        tabla_disp_hom[col_act] = [
+                            (
+                                f"🔺 {val} (+{d})" if d > 0
+                                else f"🔽 {val} ({d})" if d < 0
+                                else f"{val}"
+                            )
+                            for val, d in zip(tabla_num_hom[col_act], serie_delta)
+                        ]
+
+                    if len(cols_fechas_hom) >= 2:
+                        col_ult_hom = cols_fechas_hom[-1]
+                        serie_ult_delta = deltas_hom[col_ult_hom]
+                        tabla_disp_hom["Variación último corte"] = [
+                            (
+                                f"🚨 +{d} aumento" if d > 0
+                                else f"🔽 {d}" if d < 0
+                                else "✅ Sin aumento (0)"
+                            )
+                            for d in serie_ult_delta
+                        ]
+
+                    def _estilizar_homicidios(df_est):
+                        estilos = pd.DataFrame("", index=df_est.index, columns=df_est.columns)
+                        idx_total = df_est.index[-1]
+                        estilo_total = (
+                            "background-color: #1E293B; color: #F8FAFC; font-weight: 800;"
+                            if MODO_OSCURO else
+                            "background-color: #EEF4FA; color: #12345A; font-weight: 800;"
+                        )
+                        estilos.loc[idx_total, :] = estilo_total
+
+                        estilo_alza = (
+                            "background-color: #451A1E; color: #FCA5A5; font-weight: 800;"
+                            if MODO_OSCURO else
+                            "background-color: #FEE2E2; color: #B91C1C; font-weight: 800;"
+                        )
+                        estilo_ok = (
+                            "background-color: #143D2B; color: #86EFAC; font-weight: 700;"
+                            if MODO_OSCURO else
+                            "background-color: #DCFCE7; color: #15803D; font-weight: 700;"
+                        )
+                        for col_act in cols_fechas_hom[1:]:
+                            mask_alza = deltas_hom[col_act] > 0
+                            mask_baja = deltas_hom[col_act] < 0
+                            estilos.loc[mask_alza, col_act] = estilo_alza
+                            estilos.loc[mask_baja, col_act] = estilo_ok
+
+                        if "Variación último corte" in estilos.columns:
+                            col_ult = cols_fechas_hom[-1]
+                            estilos.loc[deltas_hom[col_ult] > 0, "Variación último corte"] = estilo_alza
+                            estilos.loc[deltas_hom[col_ult] <= 0, "Variación último corte"] = estilo_ok
+                        return estilos
+
+                    styler_hom = tabla_disp_hom.style.apply(_estilizar_homicidios, axis=None)
+                    col_cfg_hom = {
+                        "DISTRITO DE POLICÍA": st.column_config.TextColumn("Distrito", width="small"),
+                        "ESTACIÓN DE POLICÍA": st.column_config.TextColumn("Estación", width="medium"),
+                        "CAI": st.column_config.TextColumn("CAI", width="medium"),
+                        "ZONA DE ATENCIÓN": st.column_config.TextColumn("Zona de atención", width="small"),
+                    }
+                    for col_f in cols_fechas_hom:
+                        col_cfg_hom[col_f] = st.column_config.TextColumn(col_f, width="medium")
+                    if "Variación último corte" in tabla_disp_hom.columns:
+                        col_cfg_hom["Variación último corte"] = st.column_config.TextColumn(
+                            "Variación último corte", width="medium"
+                        )
+
+                    st.dataframe(
+                        styler_hom,
+                        width="stretch",
+                        hide_index=True,
+                        height=min(660, 46 + 35 * len(tabla_disp_hom)),
+                        column_config=col_cfg_hom,
+                    )
+                    st.caption("🔺 / 🚨 = aumento de homicidios frente al corte de fecha anterior (incluye la cantidad exacta de aumento). ✅ = sin aumento.")
+
+                    with st.expander("📊 Ver comparativo gráfico de homicidios por zona", expanded=False):
+                        df_graf_hom = df_hom_vista.melt(
+                            id_vars=["ZONA DE ATENCIÓN", "ESTACIÓN DE POLICÍA", "CAI"],
+                            value_vars=cols_fechas_hom,
+                            var_name="Corte",
+                            value_name="Homicidios",
+                        )
+                        df_graf_hom["Zona"] = (
+                            df_graf_hom["ZONA DE ATENCIÓN"].astype(str)
+                            + " · "
+                            + df_graf_hom["ESTACIÓN DE POLICÍA"].astype(str)
+                        )
+                        fig_hom = px.bar(
+                            df_graf_hom,
+                            x="Zona",
+                            y="Homicidios",
+                            color="Corte",
+                            barmode="group",
+                            text="Homicidios",
+                            title="Homicidios acumulados por zona de atención y corte semanal",
+                        )
+                        fig_hom = estilizar_grafico(fig_hom, altura_minima=420)
+                        fig_hom.update_xaxes(tickangle=-30)
+                        mostrar_grafico(fig_hom)
+
+            titulo_seccion("Funcionarios que laboraron en ZAPP")
+            st.caption("Una fila representa un cuadrante y un funcionario, con la cantidad de turnos realizados y sus fechas límite.")
+            st.dataframe(
+                resumen_cuadrante_z,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Funcionario": st.column_config.TextColumn("Funcionario", width="large"),
+                    "Cédula": st.column_config.TextColumn("Cédula", width="medium"),
+                    "Código / indicativo": st.column_config.TextColumn("Código / indicativo", width="large"),
+                    "Estación": st.column_config.TextColumn("Estación de policía", width="large"),
+                    "Veces laboradas": st.column_config.NumberColumn("Veces laboradas", format="%d"),
+                    "Capturas": st.column_config.NumberColumn("Capturas", format="%d"),
+                    "Primer turno realizado": st.column_config.TextColumn("Primer turno realizado", width="medium"),
+                    "Último turno realizado": st.column_config.TextColumn("Último turno realizado", width="medium"),
+                },
+            )
+
+            if id_funcionario_z:
+                titulo_seccion("Información del funcionario seleccionado")
+                st.info(f"Estación de policía: {', '.join(estaciones_funcionario_z) or 'No especificada'}")
+                mostrar_perfil(id_funcionario_z)
+                mostrar_informacion_zapp(id_funcionario_z)
+
+            titulo_seccion("Detalle de labor por funcionario y cuadrante")
+            detalle_func_z_mostrar = detalle_cuadrante_z.copy()
+            busqueda_func_z = st.text_input(
+                "Buscar funcionario o cuadrante",
+                placeholder="Nombre, cédula o código del cuadrante...",
+                key="zapp_busqueda_funcionario",
+            ).strip().casefold()
+            if busqueda_func_z:
+                texto_func_z = detalle_func_z_mostrar.astype(str).agg(" ".join, axis=1).str.casefold()
+                detalle_func_z_mostrar = detalle_func_z_mostrar[
+                    texto_func_z.str.contains(re.escape(busqueda_func_z), na=False)
+                ]
+            st.dataframe(
+                detalle_func_z_mostrar,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Fecha": st.column_config.TextColumn("Fecha", width="small"),
+                    "Funcionario": st.column_config.TextColumn("Funcionario", width="large"),
+                    "Cédula": st.column_config.TextColumn("Cédula", width="medium"),
+                    "Cuadrante": st.column_config.TextColumn("Cuadrante", width="large"),
+                    "Estación": st.column_config.TextColumn("Estación de policía", width="large"),
+                    "Turno": st.column_config.TextColumn("Turno", width="medium"),
+                    "Unidad": st.column_config.TextColumn("Unidad", width="medium"),
+                    "Cargo": st.column_config.TextColumn("Cargo", width="large"),
+                },
+            )
+
+            titulo_seccion("Detalle ZAPP · primer, segundo y tercer turno")
+            vista_z = resumen_z_panel.copy()
+            filtro_z = st.segmented_control(
+                "Mostrar",
+                options=["Todos", "Solo activos", "Solo desactivados"],
+                default="Todos",
+                key="zapp_filtro_estado",
+            )
+            if filtro_z == "Solo activos":
+                vista_z = vista_z[vista_z["Estado"] == "ACTIVO"]
+            elif filtro_z == "Solo desactivados":
+                vista_z = vista_z[vista_z["Estado"] == "DESACTIVADO"]
+
+            columnas_estado_z = [
+                c for c in ("Primer turno", "Segundo turno", "Tercer turno", "Estado")
+                if c in vista_z.columns
+            ]
+            if columnas_estado_z and not vista_z.empty:
+                for col_estado in columnas_estado_z:
+                    vista_z[col_estado] = vista_z[col_estado].astype(str).str.strip().map(
+                        lambda v: (
+                            f"⚠️ {v}" if "DESACTIVADO" in v.upper()
+                            else f"✅ {v}" if ("ACTIVO" in v.upper() or "ACTIVADO" in v.upper())
+                            else v
+                        )
+                    )
+
+                def _estilo_estado_zapp(valor):
+                    texto = str(valor).strip().upper()
+                    if "DESACTIVADO" in texto:
+                        return (
+                            "background-color: #451A1E; color: #FCA5A5; font-weight: 700;"
+                            if MODO_OSCURO else
+                            "background-color: #FEE2E2; color: #B91C1C; font-weight: 700;"
+                        )
+                    if "ACTIVO" in texto or "ACTIVADO" in texto:
+                        return (
+                            "background-color: #143D2B; color: #86EFAC; font-weight: 700;"
+                            if MODO_OSCURO else
+                            "background-color: #DCFCE7; color: #15803D; font-weight: 700;"
+                        )
+                    return ""
+
+                vista_z_mostrar = vista_z.style.map(_estilo_estado_zapp, subset=columnas_estado_z)
+            else:
+                vista_z_mostrar = vista_z
+
+            st.dataframe(
+                vista_z_mostrar,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Fecha": st.column_config.TextColumn("Fecha", width="small"),
+                    "Cuadrante": st.column_config.TextColumn("Cuadrante", width="large"),
+                    "Primer turno": st.column_config.TextColumn("Primer turno", width="medium"),
+                    "Segundo turno": st.column_config.TextColumn("Segundo turno", width="medium"),
+                    "Tercer turno": st.column_config.TextColumn("Tercer turno", width="medium"),
+                    "Turnos activos": st.column_config.NumberColumn("Turnos activos", format="%d"),
+                    "Funcionarios reportados": st.column_config.NumberColumn("Funcionarios reportados", format="%d"),
+                    "Estado": st.column_config.TextColumn("Estado", width="medium"),
+                },
+            )
+            st.caption("✅ ACTIVO = dos funcionarios reportados. ⚠️ DESACTIVADO = no se completó el bloque de dos funcionarios del turno.")
+
+
 # PIE
 # ============================================================
 
