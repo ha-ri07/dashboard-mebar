@@ -129,6 +129,11 @@ def _firma_archivo(nombre_base: str) -> tuple[tuple, ...]:
     return _firma_archivos((nombre_base,))
 
 
+def firma_reporte(nombre_base: str) -> tuple[tuple, ...]:
+    """Devuelve una firma ligera para invalidar cachés al cambiar un reporte."""
+    return _firma_archivo(nombre_base)
+
+
 def _leer(nombre_base: str) -> pd.DataFrame:
     """Lee un reporte usando caché; si no existe, devuelve un DataFrame vacío."""
     firma = []

@@ -21,6 +21,7 @@ from utils.carga import (
     cargar_rnmc,
     cargar_tahum,
     cargar_turnos,
+    firma_reporte,
 )
 
 # ============================================================
@@ -1897,7 +1898,8 @@ def calcular_turnos(inicio_t, fin_t, unidades_sel_t, cargos_sel_t, cedula_busque
     return turnos_f, resumen
 
 
-def construir_resumen_zapp(fecha_inicio, fecha_fin):
+@st.cache_resource(show_spinner=False, max_entries=8)
+def construir_resumen_zapp(fecha_inicio, fecha_fin, firma, _turnos):
     """Construye el control diario de los 15 cuadrantes E ZAPP.
 
     Usa la columna TURNO del Excel nuevo. Si una versión anterior del reporte
@@ -1905,10 +1907,10 @@ def construir_resumen_zapp(fecha_inicio, fecha_fin):
     """
     columnas = ["Fecha", "Cuadrante", "Primer turno", "Segundo turno", "Tercer turno",
                 "Turnos activos", "Funcionarios reportados", "Estado"]
-    if turnos.empty or "CODIGO_CUADRANTE" not in turnos.columns:
+    if _turnos.empty or "CODIGO_CUADRANTE" not in _turnos.columns:
         return pd.DataFrame(columns=columnas)
 
-    base = turnos[turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
+    base = _turnos[_turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
     base = base.dropna(subset=["FECHA_DIA"])
     if fecha_inicio is not None and fecha_fin is not None:
         base = base[(base["FECHA_DIA"] >= pd.Timestamp(fecha_inicio)) &
@@ -1919,23 +1921,44 @@ def construir_resumen_zapp(fecha_inicio, fecha_fin):
     if fechas_disponibles.empty:
         return pd.DataFrame(columns=columnas)
 
+    if "TURNO" in base.columns:
+        turnos_normalizados = base["TURNO"].astype(str).str.strip().str.casefold()
+        base["_TURNO_ZAPP"] = pd.Series(index=base.index, dtype="string")
+        for nombre_turno in ("primer", "segundo", "tercer"):
+            mascara = turnos_normalizados.str.contains(nombre_turno, na=False)
+            base.loc[mascara, "_TURNO_ZAPP"] = nombre_turno
+        conteos_turnos = base[base["_TURNO_ZAPP"].notna()].groupby(
+            ["FECHA_DIA", "CODIGO_CUADRANTE", "_TURNO_ZAPP"],
+            observed=True,
+        )["_ID_CLAVE"].nunique()
+        conteos_funcionarios = base.groupby(
+            ["FECHA_DIA", "CODIGO_CUADRANTE"],
+            observed=True,
+        )["_ID_CLAVE"].nunique()
+    else:
+        conteos_turnos = None
+        conteos_funcionarios = base.groupby(
+            ["FECHA_DIA", "CODIGO_CUADRANTE"],
+            sort=False,
+            observed=True,
+        )["_ID_CLAVE"].agg(pd.unique)
+
     filas = []
     for fecha in fechas_disponibles:
         for cuadrante in ZAPP_CUADRANTES:
-            registros = base[(base["FECHA_DIA"] == fecha) &
-                             (base["CODIGO_CUADRANTE"] == cuadrante)]
-            funcionarios = registros["_ID_CLAVE"].drop_duplicates().tolist()
-            if "TURNO" in base.columns:
-                turnos_del_dia = registros["TURNO"].astype(str).str.strip().str.casefold()
+            clave = (fecha, cuadrante)
+            if conteos_turnos is not None:
                 estados = [
-                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("primer", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
-                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("segundo", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
-                    "ACTIVO" if registros.loc[turnos_del_dia.str.contains("tercer", na=False), "_ID_CLAVE"].nunique() >= 2 else "DESACTIVADO",
+                    "ACTIVO" if conteos_turnos.get((*clave, nombre_turno), 0) >= 2 else "DESACTIVADO"
+                    for nombre_turno in ("primer", "segundo", "tercer")
                 ]
+                funcionarios = int(conteos_funcionarios.get(clave, 0))
             else:
+                funcionarios_unicos = conteos_funcionarios.get(clave, [])
+                funcionarios = len(funcionarios_unicos)
                 estados = []
                 for turno in range(3):
-                    bloque = funcionarios[turno * 2:(turno + 1) * 2]
+                    bloque = funcionarios_unicos[turno * 2:(turno + 1) * 2]
                     estados.append("ACTIVO" if len(bloque) >= 2 else "DESACTIVADO")
             activos = sum(estado == "ACTIVO" for estado in estados)
             filas.append({
@@ -1945,21 +1968,22 @@ def construir_resumen_zapp(fecha_inicio, fecha_fin):
                 "Segundo turno": estados[1],
                 "Tercer turno": estados[2],
                 "Turnos activos": activos,
-                "Funcionarios reportados": len(funcionarios),
+                "Funcionarios reportados": funcionarios,
                 "Estado": "ACTIVO" if activos else "DESACTIVADO",
             })
     return pd.DataFrame(filas, columns=columnas)
 
 
-def construir_funcionarios_zapp(fecha_inicio, fecha_fin):
+@st.cache_resource(show_spinner=False, max_entries=8)
+def construir_funcionarios_zapp(fecha_inicio, fecha_fin, firma, _turnos):
     """Devuelve el cuadro agrupado por cuadrante y funcionario."""
     columnas_resumen = ["Código / indicativo", "Funcionario", "Cédula", "Estación",
                         "Veces laboradas", "Primer turno realizado", "Último turno realizado"]
     columnas_detalle = ["Fecha", "Funcionario", "Cédula", "Cuadrante", "Estación", "Turno", "Cargo"]
-    if turnos.empty or "CODIGO_CUADRANTE" not in turnos.columns:
+    if _turnos.empty or "CODIGO_CUADRANTE" not in _turnos.columns:
         return pd.DataFrame(columns=columnas_resumen), pd.DataFrame(columns=columnas_detalle)
 
-    base = turnos[turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
+    base = _turnos[_turnos["CODIGO_CUADRANTE"].isin(ZAPP_CUADRANTES)].copy()
     base = base.dropna(subset=["FECHA_DIA"])
     if fecha_inicio is not None and fecha_fin is not None:
         base = base[(base["FECHA_DIA"] >= pd.Timestamp(fecha_inicio)) &
@@ -1984,25 +2008,50 @@ def construir_funcionarios_zapp(fecha_inicio, fecha_fin):
     orden_turno = {"primer turno": 1, "segundo turno": 2, "tercer turno": 3}
     base["_ORDEN_TURNO"] = base["Turno"].str.casefold().map(orden_turno).fillna(0)
     base = base.sort_values(["FECHA_DIA", "_ORDEN_TURNO"], kind="stable")
-    grupos = []
-    for (cuadrante, cedula, funcionario, estacion), grupo in base.groupby(
-        ["CODIGO_CUADRANTE", "_ID_CLAVE", "Funcionario", "Estación"], dropna=False
-    ):
-        primero = grupo.iloc[0]
-        ultimo = grupo.iloc[-1]
-        grupos.append({
-            "Código / indicativo": cuadrante,
-            "Funcionario": funcionario,
-            "Cédula": str(cedula),
-            "Estación": estacion,
-            "Veces laboradas": len(grupo),
-            "Primer turno realizado": f"{primero['Fecha']} · {primero['Turno']}",
-            "Último turno realizado": f"{ultimo['Fecha']} · {ultimo['Turno']}",
-        })
-    resumen = pd.DataFrame(grupos, columns=columnas_resumen)
+    claves_resumen = ["CODIGO_CUADRANTE", "_ID_CLAVE", "Funcionario", "Estación"]
+    resumen = base.groupby(
+        claves_resumen,
+        dropna=False,
+        sort=False,
+        observed=True,
+    ).agg(
+        **{
+            "Veces laboradas": ("_ID_CLAVE", "size"),
+            "_PRIMERA_FECHA": ("Fecha", "first"),
+            "_PRIMER_TURNO": ("Turno", "first"),
+            "_ULTIMA_FECHA": ("Fecha", "last"),
+            "_ULTIMO_TURNO": ("Turno", "last"),
+        }
+    ).reset_index().rename(columns={
+        "CODIGO_CUADRANTE": "Código / indicativo",
+        "_ID_CLAVE": "Cédula",
+    })
+    resumen["Cédula"] = resumen["Cédula"].astype(str)
+    resumen["Primer turno realizado"] = resumen["_PRIMERA_FECHA"] + " · " + resumen["_PRIMER_TURNO"]
+    resumen["Último turno realizado"] = resumen["_ULTIMA_FECHA"] + " · " + resumen["_ULTIMO_TURNO"]
+    resumen = resumen[columnas_resumen]
     resumen = resumen.sort_values(["Código / indicativo", "Veces laboradas", "Funcionario"],
                                   ascending=[True, False, True])
     return resumen.reset_index(drop=True), detalle.reset_index(drop=True)
+
+
+@st.cache_resource(show_spinner=False, max_entries=8)
+def construir_capturas_zapp(fecha_inicio, fecha_fin, firma, _operatividad):
+    """Agrega capturas por funcionario para el periodo seleccionado."""
+    if _operatividad.empty or "_ID_CLAVE" not in _operatividad.columns:
+        return pd.Series(dtype="float64")
+
+    base = _operatividad
+    if "FECHA_HECHO" in base.columns and fecha_inicio is not None and fecha_fin is not None:
+        base = base[
+            (base["FECHA_HECHO"] >= pd.Timestamp(fecha_inicio)) &
+            (base["FECHA_HECHO"] < pd.Timestamp(fecha_fin) + pd.Timedelta(days=1))
+        ]
+    valores = pd.to_numeric(
+        base.get("TOTAL TIPO DE CAPTURA", pd.Series(0, index=base.index)),
+        errors="coerce",
+    ).fillna(0)
+    return valores.groupby(base["_ID_CLAVE"]).sum()
 
 
 ZONA_A_CUADRANTE_ZAPP = {
@@ -2024,7 +2073,8 @@ ZONA_A_CUADRANTE_ZAPP = {
 }
 
 
-def preparar_homicidios_zapp():
+@st.cache_resource(show_spinner=False, max_entries=4)
+def preparar_homicidios_zapp(firma):
     """Lee CUADRO_HOMICIDIOS_ZAPP, propaga celdas combinadas y detecta columnas semanales."""
     raw = limpiar_dataframe(cargar_homicidios_zapp())
     if raw.empty or len(raw.columns) < 5:
@@ -3730,8 +3780,11 @@ if pantalla == "ZAPP":
             else:
                 inicio_z = fin_z = periodo_z
 
-            resumen_z = construir_resumen_zapp(inicio_z, fin_z)
-            resumen_func_z, detalle_func_z = construir_funcionarios_zapp(inicio_z, fin_z)
+            firma_turnos_z = firma_reporte("REPORTE_TURNOS")
+            resumen_z = construir_resumen_zapp(inicio_z, fin_z, firma_turnos_z, turnos)
+            resumen_func_z, detalle_func_z = construir_funcionarios_zapp(
+                inicio_z, fin_z, firma_turnos_z, turnos
+            )
 
             cuadrantes_z = ["Todos los cuadrantes", *ZAPP_CUADRANTES]
             with fz_cuad:
@@ -3773,20 +3826,12 @@ if pantalla == "ZAPP":
 
             resumen_cuadrante_z = resumen_cuadrante_z.copy()
             if not operatividad.empty and "_ID_CLAVE" in operatividad.columns:
-                capturas_por_funcionario_z = operatividad.copy()
-                if "FECHA_HECHO" in capturas_por_funcionario_z.columns and inicio_z is not None and fin_z is not None:
-                    capturas_por_funcionario_z = capturas_por_funcionario_z[
-                        (capturas_por_funcionario_z["FECHA_HECHO"] >= pd.Timestamp(inicio_z)) &
-                        (capturas_por_funcionario_z["FECHA_HECHO"] < pd.Timestamp(fin_z) + pd.Timedelta(days=1))
-                    ]
-                serie_capturas_z = capturas_por_funcionario_z["TOTAL TIPO DE CAPTURA"] \
-                    if "TOTAL TIPO DE CAPTURA" in capturas_por_funcionario_z.columns \
-                    else pd.Series(0, index=capturas_por_funcionario_z.index)
-                capturas_por_funcionario_z["TOTAL TIPO DE CAPTURA"] = pd.to_numeric(
-                    serie_capturas_z, errors="coerce"
-                ).fillna(0)
-                capturas_por_funcionario_z = capturas_por_funcionario_z.groupby("_ID_CLAVE")[
-                    "TOTAL TIPO DE CAPTURA"].sum()
+                capturas_por_funcionario_z = construir_capturas_zapp(
+                    inicio_z,
+                    fin_z,
+                    firma_reporte("REPORTE_OPERATIVIDAD"),
+                    operatividad,
+                )
                 resumen_cuadrante_z["Capturas"] = pd.to_numeric(
                     resumen_cuadrante_z["Cédula"].map(capturas_por_funcionario_z), errors="coerce"
                 ).fillna(0).round().astype(int)
@@ -3994,7 +4039,9 @@ if pantalla == "ZAPP":
                     )
 
             titulo_seccion("Homicidios en zonas de atención ZAPP")
-            df_hom_zapp, cols_fechas_hom = preparar_homicidios_zapp()
+            df_hom_zapp, cols_fechas_hom = preparar_homicidios_zapp(
+                firma_reporte("CUADRO_HOMICIDIOS_ZAPP")
+            )
             if df_hom_zapp.empty or not cols_fechas_hom:
                 st.info("No se encontró información utilizable en CUADRO_HOMICIDIOS_ZAPP.xlsx.")
             else:
