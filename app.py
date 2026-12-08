@@ -1113,6 +1113,136 @@ def _asegurar_rnmc_bajo_demanda():
 # ============================================================
 
 with st.sidebar:
+    st.html(
+        """
+        <style>
+            .mebar-credit-rail {
+                position: relative;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                min-height: 31px;
+                max-width: 100%;
+                overflow: hidden;
+                padding: 3px 9px;
+                border-bottom: 1px solid rgba(197, 164, 91, 0.55);
+                background: linear-gradient(90deg, rgba(255,255,255,0.07), transparent);
+                color: #EAF1F8;
+                font: 500 9px/1.2 Inter, Arial, sans-serif;
+                letter-spacing: 0.25px;
+                white-space: nowrap;
+            }
+            .mebar-credit-prefix {
+                color: #B8C9DC;
+            }
+            .mebar-credit-name {
+                position: relative;
+                display: inline-block;
+                color: rgba(234, 241, 248, 0.18);
+                font-size: 10px;
+                font-weight: 700;
+                animation: mebar-credit-fade 5.6s ease-in-out infinite;
+            }
+            .mebar-credit-ink {
+                position: absolute;
+                inset: 0;
+                overflow: hidden;
+                color: transparent;
+                background: linear-gradient(90deg, #70D8FF, #FFFFFF 55%, #FFD66B);
+                background-clip: text;
+                -webkit-background-clip: text;
+                clip-path: inset(0 100% 0 0);
+                filter: drop-shadow(0 0 4px rgba(112, 216, 255, 0.7));
+                animation: mebar-credit-paint 5.6s ease-in-out infinite;
+            }
+            .mebar-credit-can {
+                position: absolute;
+                z-index: 1;
+                top: 8px;
+                left: 53px;
+                width: 17px;
+                height: 18px;
+                opacity: 0;
+                animation: mebar-credit-spray 5.6s linear infinite;
+            }
+            .mebar-credit-can-body {
+                position: absolute;
+                top: 5px;
+                left: 2px;
+                width: 8px;
+                height: 12px;
+                border: 1px solid rgba(255,255,255,0.88);
+                border-radius: 3px 3px 2px 2px;
+                background: linear-gradient(110deg, #D6E4EF, #5C8DAA 60%, #C5A45B);
+                box-shadow: 0 1px 5px rgba(0,0,0,0.3);
+            }
+            .mebar-credit-can-nozzle {
+                position: absolute;
+                top: 2px;
+                left: 4px;
+                width: 6px;
+                height: 4px;
+                border-radius: 2px 2px 0 0;
+                background: #EAF1F8;
+            }
+            .mebar-credit-can::after {
+                position: absolute;
+                top: 4px;
+                left: 12px;
+                width: 13px;
+                height: 10px;
+                background:
+                    radial-gradient(circle, rgba(112,216,255,0.95) 0 1px, transparent 1.5px) 0 1px / 6px 6px,
+                    radial-gradient(circle, rgba(255,214,107,0.85) 0 1px, transparent 1.5px) 3px 4px / 7px 7px;
+                content: "";
+                opacity: 0;
+                animation: mebar-credit-mist 5.6s ease-in-out infinite;
+            }
+            @keyframes mebar-credit-fade {
+                0%, 6%, 82%, 100% { opacity: 0.18; }
+                12%, 62% { opacity: 1; }
+                72% { opacity: 0.82; }
+                78% { opacity: 0.08; }
+            }
+            @keyframes mebar-credit-paint {
+                0%, 6% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                12% { clip-path: inset(0 78% 0 0); opacity: 1; }
+                62% { clip-path: inset(0 0 0 0); opacity: 1; }
+                78%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
+            }
+            @keyframes mebar-credit-spray {
+                0%, 6% { left: 53px; opacity: 0; }
+                10% { opacity: 1; }
+                62% { left: calc(100% - 8px); opacity: 1; }
+                68%, 100% { left: calc(100% - 8px); opacity: 0; }
+            }
+            @keyframes mebar-credit-mist {
+                0%, 8%, 62%, 100% { opacity: 0; transform: scale(0.65); }
+                14%, 52% { opacity: 1; transform: scale(1); }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .mebar-credit-name,
+                .mebar-credit-ink,
+                .mebar-credit-can,
+                .mebar-credit-can::after {
+                    animation: none;
+                }
+                .mebar-credit-name { color: #FFFFFF; opacity: 1; }
+                .mebar-credit-ink { clip-path: inset(0); opacity: 0; }
+                .mebar-credit-can { display: none; }
+            }
+        </style>
+        <div class="mebar-credit-rail" role="note" aria-label="Elaborado: por SI Alexander Ruiz">
+            <span class="mebar-credit-prefix" aria-hidden="true">Elaborado:</span>
+            <span class="mebar-credit-name" aria-hidden="true">por SI Alexander Ruiz<span class="mebar-credit-ink">por SI Alexander Ruiz</span></span>
+            <span class="mebar-credit-can" aria-hidden="true">
+                <span class="mebar-credit-can-nozzle"></span>
+                <span class="mebar-credit-can-body"></span>
+            </span>
+        </div>
+        """
+    )
+
     ruta_logo = BASE_DIR / "assets" / "LOGO_OFICINA.png"
     if ruta_logo.exists():
         st.image(str(ruta_logo), width="stretch")
