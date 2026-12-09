@@ -1120,125 +1120,57 @@ with st.sidebar:
                 position: relative;
                 display: inline-flex;
                 align-items: center;
-                gap: 4px;
-                min-height: 31px;
+                gap: 6px;
+                min-height: 42px;
                 max-width: 100%;
-                overflow: hidden;
-                padding: 3px 9px;
-                border-bottom: 1px solid rgba(197, 164, 91, 0.55);
-                background: linear-gradient(90deg, rgba(255,255,255,0.07), transparent);
+                padding: 5px 10px;
+                border-bottom: 1px solid rgba(197, 164, 91, 0.7);
+                background: linear-gradient(90deg, rgba(255,255,255,0.1), transparent);
                 color: #EAF1F8;
-                font: 500 9px/1.2 Inter, Arial, sans-serif;
-                letter-spacing: 0.25px;
+                font: 600 13px/1.3 Inter, Arial, sans-serif;
+                letter-spacing: 0.3px;
                 white-space: nowrap;
             }
             .mebar-credit-prefix {
-                color: #B8C9DC;
+                color: #D5E2EF;
             }
             .mebar-credit-name {
                 position: relative;
                 display: inline-block;
-                color: rgba(234, 241, 248, 0.18);
-                font-size: 10px;
-                font-weight: 700;
-                animation: mebar-credit-fade 5.6s ease-in-out infinite;
+                color: #FFFFFF;
+                font-size: 15px;
+                font-weight: 800;
+                text-shadow: 0 1px 2px rgba(0,0,0,0.35);
             }
             .mebar-credit-ink {
                 position: absolute;
                 inset: 0;
                 overflow: hidden;
                 color: transparent;
-                background: linear-gradient(90deg, #70D8FF, #FFFFFF 55%, #FFD66B);
+                background: linear-gradient(90deg, #65D8FF, #FFFFFF 48%, #FFD66B);
                 background-clip: text;
                 -webkit-background-clip: text;
                 clip-path: inset(0 100% 0 0);
-                filter: drop-shadow(0 0 4px rgba(112, 216, 255, 0.7));
-                animation: mebar-credit-paint 5.6s ease-in-out infinite;
-            }
-            .mebar-credit-can {
-                position: absolute;
-                z-index: 1;
-                top: 8px;
-                left: 53px;
-                width: 17px;
-                height: 18px;
-                opacity: 0;
-                animation: mebar-credit-spray 5.6s linear infinite;
-            }
-            .mebar-credit-can-body {
-                position: absolute;
-                top: 5px;
-                left: 2px;
-                width: 8px;
-                height: 12px;
-                border: 1px solid rgba(255,255,255,0.88);
-                border-radius: 3px 3px 2px 2px;
-                background: linear-gradient(110deg, #D6E4EF, #5C8DAA 60%, #C5A45B);
-                box-shadow: 0 1px 5px rgba(0,0,0,0.3);
-            }
-            .mebar-credit-can-nozzle {
-                position: absolute;
-                top: 2px;
-                left: 4px;
-                width: 6px;
-                height: 4px;
-                border-radius: 2px 2px 0 0;
-                background: #EAF1F8;
-            }
-            .mebar-credit-can::after {
-                position: absolute;
-                top: 4px;
-                left: 12px;
-                width: 13px;
-                height: 10px;
-                background:
-                    radial-gradient(circle, rgba(112,216,255,0.95) 0 1px, transparent 1.5px) 0 1px / 6px 6px,
-                    radial-gradient(circle, rgba(255,214,107,0.85) 0 1px, transparent 1.5px) 3px 4px / 7px 7px;
-                content: "";
-                opacity: 0;
-                animation: mebar-credit-mist 5.6s ease-in-out infinite;
-            }
-            @keyframes mebar-credit-fade {
-                0%, 6%, 82%, 100% { opacity: 0.18; }
-                12%, 62% { opacity: 1; }
-                72% { opacity: 0.82; }
-                78% { opacity: 0.08; }
+                filter: drop-shadow(0 0 7px rgba(112, 216, 255, 0.95));
+                animation: mebar-credit-paint 10s ease-in-out infinite;
             }
             @keyframes mebar-credit-paint {
-                0%, 6% { clip-path: inset(0 100% 0 0); opacity: 0; }
-                12% { clip-path: inset(0 78% 0 0); opacity: 1; }
-                62% { clip-path: inset(0 0 0 0); opacity: 1; }
-                78%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
-            }
-            @keyframes mebar-credit-spray {
-                0%, 6% { left: 53px; opacity: 0; }
-                10% { opacity: 1; }
-                62% { left: calc(100% - 8px); opacity: 1; }
-                68%, 100% { left: calc(100% - 8px); opacity: 0; }
-            }
-            @keyframes mebar-credit-mist {
-                0%, 8%, 62%, 100% { opacity: 0; transform: scale(0.65); }
-                14%, 52% { opacity: 1; transform: scale(1); }
+                0%, 51% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                58% { clip-path: inset(0 0 0 0); opacity: 1; }
+                86% { clip-path: inset(0 0 0 0); opacity: 1; }
+                94%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
             }
             @media (prefers-reduced-motion: reduce) {
-                .mebar-credit-name,
-                .mebar-credit-ink,
-                .mebar-credit-can,
-                .mebar-credit-can::after {
+                .mebar-credit-ink {
                     animation: none;
+                    clip-path: inset(0);
+                    opacity: 1;
                 }
-                .mebar-credit-name { color: #FFFFFF; opacity: 1; }
-                .mebar-credit-ink { clip-path: inset(0); opacity: 0; }
-                .mebar-credit-can { display: none; }
             }
         </style>
-        <div class="mebar-credit-rail" role="note" aria-label="Elaborado: por SI Alexander Ruiz">
-            <span class="mebar-credit-prefix" aria-hidden="true">Elaborado:</span>
-            <span class="mebar-credit-name" aria-hidden="true">por SI Alexander Ruiz<span class="mebar-credit-ink">por SI Alexander Ruiz</span></span>
-            <span class="mebar-credit-can" aria-hidden="true">
-                <span class="mebar-credit-can-nozzle"></span>
-                <span class="mebar-credit-can-body"></span>
-            </span>
+        <div class="mebar-credit-rail" role="note" aria-label="Elaborado por: SI Alexander Ruiz">
+            <span class="mebar-credit-prefix" aria-hidden="true">Elaborado por:</span>
+            <span class="mebar-credit-name" aria-hidden="true">SI Alexander Ruiz<span class="mebar-credit-ink">SI Alexander Ruiz</span></span>
         </div>
         """
     )
@@ -1338,6 +1270,169 @@ with st.sidebar:
     st.caption("Los filtros se aplican a las pantallas y gráficos del dashboard.")
     st.caption("MEBAR · Análisis de información")
     st.caption(f"⏱ Carga de datos: {tiempo_carga:.1f}s")
+
+st.html(
+    """
+    <style>
+        .mebar-walk {
+            --walk-cycle: 10s;
+
+            position: relative;
+            display: block;
+            width: 100%;
+            max-width: 340px;
+            aspect-ratio: 340 / 90;
+            overflow: hidden;
+            pointer-events: none;
+            margin: 4px 0 8px;
+        }
+        .mebar-walk-scene {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            animation: mebar-walk-scene var(--walk-cycle) ease-in-out infinite;
+        }
+        .mebar-walk-scene svg { width: 100%; height: 100%; }
+        .mebar-walk-officer {
+            position: absolute;
+            left: -50px;
+            bottom: 11.111%;
+            width: 30px;
+            height: 48px;
+            opacity: 0;
+            animation:
+                mebar-walk-move var(--walk-cycle) linear infinite,
+                mebar-walk-fade var(--walk-cycle) ease infinite;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.45));
+        }
+        .mebar-walk-officer svg { width: 100%; height: 100%; overflow: visible; }
+
+        .mw-body { animation: mw-bob 0.35s ease-in-out infinite; }
+        .mw-limb {
+            transform-box: view-box;
+            animation-duration: 0.35s;
+            animation-timing-function: ease-in-out;
+            animation-iteration-count: infinite;
+        }
+        .mw-leg-f { transform-origin: 20px 40px; animation-name: mw-swing-leg; animation-direction: alternate; }
+        .mw-leg-b { transform-origin: 20px 40px; animation-name: mw-swing-leg; animation-direction: alternate-reverse; }
+        .mw-arm-f { transform-origin: 20px 24px; animation-name: mw-swing-arm; animation-direction: alternate-reverse; }
+        .mw-arm-b { transform-origin: 20px 24px; animation-name: mw-swing-arm; animation-direction: alternate; }
+
+        @keyframes mw-swing-leg { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+        @keyframes mw-swing-arm { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+        @keyframes mw-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.4px); } }
+
+        @keyframes mebar-walk-move {
+            0%   { left: -50px; }
+            52%  { left: calc(100% - 30px); }
+            100% { left: calc(100% - 30px); }
+        }
+        @keyframes mebar-walk-fade {
+            0%, 2%    { opacity: 0; }
+            6%        { opacity: 1; }
+            52%       { opacity: 1; }
+            57%, 100% { opacity: 0; }
+        }
+        @keyframes mebar-walk-scene {
+            0%        { opacity: 0; }
+            5%        { opacity: 1; }
+            88%       { opacity: 1; }
+            96%, 100% { opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mebar-walk-officer, .mebar-walk-scene, .mw-body, .mw-limb { animation: none; }
+            .mebar-walk-scene { opacity: 1; }
+            .mebar-walk-officer { opacity: 1; left: calc(100% - 30px); }
+        }
+    </style>
+
+    <div id="mebar-credit-journey" class="mebar-walk" aria-hidden="true">
+        <div class="mebar-walk-scene"></div>
+        <div class="mebar-walk-officer"></div>
+    </div>
+    <script>
+        const journeys = Array.from(document.querySelectorAll("#mebar-credit-journey"));
+        const journey = journeys.pop();
+        journeys.forEach((item) => item.remove());
+        const creditRail = document.querySelector(".mebar-credit-rail");
+        if (journey) {
+            const lt = String.fromCharCode(60);
+            journey.querySelector(".mebar-walk-scene").insertAdjacentHTML("afterbegin", `
+                ${lt}svg viewBox="0 0 340 90" xmlns="http://www.w3.org/2000/svg">
+                    ${lt}g fill="#2A5C8F" opacity="0.55">
+                        ${lt}rect x="8" y="38" width="30" height="42"/>${lt}rect x="44" y="26" width="26" height="54"/>
+                        ${lt}rect x="262" y="30" width="30" height="50"/>${lt}rect x="298" y="42" width="34" height="38"/>
+                    ${lt}/g>
+                    ${lt}g fill="#FFD66B" opacity="0.8">
+                        ${lt}rect x="14" y="44" width="4" height="4"/>${lt}rect x="26" y="44" width="4" height="4"/>
+                        ${lt}rect x="14" y="56" width="4" height="4"/>${lt}rect x="26" y="66" width="4" height="4"/>
+                        ${lt}rect x="50" y="32" width="4" height="4"/>${lt}rect x="60" y="32" width="4" height="4"/>
+                        ${lt}rect x="50" y="44" width="4" height="4"/>${lt}rect x="60" y="58" width="4" height="4"/>
+                        ${lt}rect x="268" y="36" width="4" height="4"/>${lt}rect x="280" y="36" width="4" height="4"/>
+                        ${lt}rect x="268" y="48" width="4" height="4"/>${lt}rect x="280" y="60" width="4" height="4"/>
+                        ${lt}rect x="304" y="48" width="4" height="4"/>${lt}rect x="318" y="48" width="4" height="4"/>
+                        ${lt}rect x="304" y="62" width="4" height="4"/>
+                    ${lt}/g>
+                    ${lt}rect x="80" y="64" width="4" height="16" fill="#6B4A2B"/>
+                    ${lt}circle cx="82" cy="58" r="10" fill="#2E8B57"/>${lt}circle cx="77" cy="62" r="6" fill="#3AA66A"/>
+                    ${lt}rect x="128" y="44" width="5" height="10" fill="#8A1C34"/>
+                    ${lt}rect x="102" y="58" width="34" height="22" fill="#3B6EA5"/>
+                    ${lt}polygon points="98,58 119,42 140,58" fill="#B42332"/>
+                    ${lt}rect x="114" y="66" width="8" height="14" fill="#0F2A4A"/>${lt}rect x="104" y="64" width="7" height="7" fill="#FFD66B"/>
+                    ${lt}rect x="152" y="62" width="28" height="18" fill="#5B8DC0"/>
+                    ${lt}polygon points="148,62 166,50 184,62" fill="#C5A45B"/>
+                    ${lt}rect x="162" y="68" width="7" height="12" fill="#0F2A4A"/>${lt}rect x="154" y="66" width="6" height="6" fill="#FFD66B"/>
+                    ${lt}rect x="194" y="64" width="4" height="16" fill="#6B4A2B"/>
+                    ${lt}circle cx="196" cy="58" r="10" fill="#2E8B57"/>${lt}circle cx="191" cy="62" r="6" fill="#3AA66A"/>
+                    ${lt}rect x="223" y="50" width="2" height="30" fill="#8FA3BC"/>
+                    ${lt}circle cx="224" cy="49" r="9" fill="#FFD66B" opacity="0.22"/>${lt}circle cx="224" cy="49" r="3.5" fill="#FFD66B"/>
+                    ${lt}rect x="244" y="66" width="4" height="14" fill="#6B4A2B"/>
+                    ${lt}circle cx="246" cy="60" r="9" fill="#2E8B57"/>${lt}circle cx="242" cy="64" r="5" fill="#3AA66A"/>
+                    ${lt}rect x="0" y="81" width="340" height="9" fill="rgba(0,0,0,0.28)"/>
+                    ${lt}line x1="0" y1="80" x2="340" y2="80" stroke="#C5A45B" stroke-width="2"/>
+                    ${lt}line x1="0" y1="86" x2="340" y2="86" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="10 8" opacity="0.45"/>
+                ${lt}/svg>
+            `);
+            journey.querySelector(".mebar-walk-officer").insertAdjacentHTML("afterbegin", `
+                ${lt}svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">
+                    ${lt}g class="mw-body">
+                        ${lt}g class="mw-limb mw-arm-b">
+                            ${lt}rect x="17.5" y="22" width="5" height="17" rx="2.5" fill="#0F2A4A"/>
+                            ${lt}circle cx="20" cy="40" r="2.6" fill="#E3B88C"/>
+                        ${lt}/g>
+                        ${lt}g class="mw-limb mw-leg-b">
+                            ${lt}rect x="17" y="38" width="7" height="20" rx="2" fill="#0B1E36"/>
+                            ${lt}rect x="17" y="56" width="11" height="6" rx="2.5" fill="#111827"/>
+                        ${lt}/g>
+                        ${lt}rect x="12" y="20" width="16" height="22" rx="4" fill="#1D4C78"/>
+                        ${lt}rect x="12" y="37" width="16" height="3" fill="#1F2937"/>
+                        ${lt}rect x="18.5" y="37" width="3" height="3" fill="#C5A45B"/>${lt}circle cx="24" cy="27" r="2" fill="#C5A45B"/>
+                        ${lt}rect x="17.5" y="17" width="5" height="5" fill="#E3B88C"/>
+                        ${lt}circle cx="20" cy="13" r="7" fill="#F2C9A0"/>${lt}circle cx="24" cy="14" r="1" fill="#1F2937"/>
+                        ${lt}rect x="12.5" y="4" width="15" height="7" rx="3" fill="#12345A"/>
+                        ${lt}rect x="12.5" y="9" width="15" height="2" fill="#C5A45B"/>
+                        ${lt}rect x="22" y="9.5" width="10" height="2.5" rx="1" fill="#0B1E36"/>${lt}circle cx="20" cy="7" r="1.6" fill="#C5A45B"/>
+                        ${lt}g class="mw-limb mw-leg-f">
+                            ${lt}rect x="17" y="38" width="7" height="20" rx="2" fill="#17406B"/>
+                            ${lt}rect x="17" y="56" width="11" height="6" rx="2.5" fill="#1F2937"/>
+                        ${lt}/g>
+                        ${lt}g class="mw-limb mw-arm-f">
+                            ${lt}rect x="17.5" y="22" width="5" height="17" rx="2.5" fill="#1D4C78"/>
+                            ${lt}circle cx="20" cy="40" r="2.6" fill="#F2C9A0"/>
+                        ${lt}/g>
+                    ${lt}/g>
+                ${lt}/svg>
+            `);
+            if (creditRail) creditRail.insertAdjacentElement("afterend", journey);
+        }
+    </script>
+    """,
+    unsafe_allow_javascript=True,
+)
 
 
 # ============================================================
